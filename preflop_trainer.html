@@ -673,22 +673,22 @@ body {
   var POSITIONS_8MAX = ['UTG','UTG1','UTG2','HJ','CO','BTN','SB','BB'];
   var STORAGE_PREFIX = 'preflopTrainer.';
 
-  // Seat positions on elliptical table (percentage based)
+  // Seat positions on elliptical table (percentage based, clockwise action)
   var SEAT_POSITIONS = {
     6: [
-      {pos:'UTG', x:15, y:35}, {pos:'HJ', x:15, y:65},
-      {pos:'CO', x:35, y:88}, {pos:'BTN', x:65, y:88},
-      {pos:'SB', x:85, y:65}, {pos:'BB', x:85, y:35}
+      {pos:'UTG', x:85, y:35}, {pos:'HJ', x:85, y:65},
+      {pos:'CO', x:65, y:88}, {pos:'BTN', x:35, y:88},
+      {pos:'SB', x:15, y:65}, {pos:'BB', x:15, y:35}
     ],
     7: [
-      {pos:'UTG', x:12, y:30}, {pos:'UTG1', x:12, y:55},
-      {pos:'HJ', x:20, y:80}, {pos:'CO', x:45, y:92},
-      {pos:'BTN', x:70, y:80}, {pos:'SB', x:88, y:55}, {pos:'BB', x:88, y:30}
+      {pos:'UTG', x:88, y:30}, {pos:'UTG1', x:88, y:55},
+      {pos:'HJ', x:80, y:80}, {pos:'CO', x:55, y:92},
+      {pos:'BTN', x:30, y:80}, {pos:'SB', x:12, y:55}, {pos:'BB', x:12, y:30}
     ],
     8: [
-      {pos:'UTG', x:10, y:25}, {pos:'UTG1', x:10, y:45}, {pos:'UTG2', x:10, y:65},
-      {pos:'HJ', x:25, y:85}, {pos:'CO', x:50, y:92},
-      {pos:'BTN', x:75, y:85}, {pos:'SB', x:90, y:55}, {pos:'BB', x:90, y:30}
+      {pos:'UTG', x:90, y:30}, {pos:'UTG1', x:90, y:50}, {pos:'UTG2', x:90, y:70},
+      {pos:'HJ', x:75, y:88}, {pos:'CO', x:50, y:92},
+      {pos:'BTN', x:25, y:88}, {pos:'SB', x:10, y:55}, {pos:'BB', x:10, y:30}
     ]
   };
 

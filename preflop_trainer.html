@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Preflop Trainer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  color: #eee;
+  min-height: 100vh;
+  padding: 12px;
+  overflow-x: hidden;
+}
+.container { max-width: 1100px; margin: 0 auto; }
+.toolbar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid #333;
+  margin-bottom: 12px;
+}
+.toolbar select, .toolbar button {
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 1px solid #444;
+  background: #2a2a4a;
+  color: #eee;
+  cursor: pointer;
+  font-size: 13px;
+}
+.toolbar button:hover { background: #3a3a5a; }
+.toolbar label { font-size: 13px; color: #aaa; }
+.toolbar .spacer { flex: 1; }
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 12px;
+}
+@media (max-width: 800px) {
+  .main-grid { grid-template-columns: 1fr; }
+}
+
+.card {
+  background: #252545;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.card-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: #888;
+  margin-bottom: 8px;
+  letter-spacing: 0.5px;
+}
+
+/* POKER TABLE */
+.table-container {
+  position: relative;
+  width: 100%;
+  padding-top: 56%;
+  margin-bottom: 16px;
+}
+.poker-table {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: radial-gradient(ellipse at center, #1b5e20 0%, #0d3d12 70%, #0a2e0d 100%);
+  border-radius: 50%;
+  border: 12px solid #4a3728;
+  box-shadow:
+    inset 0 0 60px rgba(0,0,0,0.5),
+    0 10px 40px rgba(0,0,0,0.6),
+    0 0 0 4px #2d1f14,
+    0 0 0 8px #1a1209;
+  overflow: visible;
+}
+.table-felt {
+  position: absolute;
+  top: 8%; left: 8%; right: 8%; bottom: 8%;
+  background: radial-gradient(ellipse at center, #2e7d32 0%, #1b5e20 100%);
+  border-radius: 50%;
+  border: 2px solid rgba(0,0,0,0.3);
+}
+.table-logo {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 14px;
+  color: rgba(255,255,255,0.1);
+  text-transform: uppercase;
+  letter-spacing: 4px;
+  font-weight: bold;
+}
+
+/* SEATS */
+.seat {
+  position: absolute;
+  width: 70px;
+  height: 70px;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  transition: all 0.3s ease;
+}
+.seat-circle {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #3a3a5a, #252545);
+  border: 3px solid #444;
+  margin: 0 auto 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 11px;
+  color: #888;
+  box-shadow: 0 4px 8px rgba(0,0,0,0.4);
+  transition: all 0.3s ease;
+}
+.seat.hero .seat-circle {
+  border-color: #5bc0de;
+  background: linear-gradient(145deg, #2a4a5a, #1a3a4a);
+  color: #5bc0de;
+  box-shadow: 0 0 15px rgba(91, 192, 222, 0.4);
+}
+.seat.villain .seat-circle {
+  border-color: #d9534f;
+  background: linear-gradient(145deg, #5a3a3a, #4a2a2a);
+  color: #d9534f;
+  box-shadow: 0 0 15px rgba(217, 83, 79, 0.4);
+}
+.seat.active .seat-circle {
+  animation: pulse 1.5s infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 15px rgba(91, 192, 222, 0.4); }
+  50% { box-shadow: 0 0 25px rgba(91, 192, 222, 0.7); }
+}
+.seat-label {
+  font-size: 10px;
+  color: #666;
+  text-transform: uppercase;
+}
+.seat.hero .seat-label, .seat.villain .seat-label {
+  color: #aaa;
+}
+
+/* DEALER BUTTON */
+.dealer-btn {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(145deg, #fff, #ddd);
+  border-radius: 50%;
+  border: 2px solid #999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: bold;
+  color: #333;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+  transform: translate(-50%, -50%);
+  z-index: 10;
+}
+
+/* CHIPS */
+.chip-stack {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.chip {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  position: absolute;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+}
+.chip-red { background: linear-gradient(145deg, #e53935, #b71c1c); border: 3px dashed #ffcdd2; }
+.chip-blue { background: linear-gradient(145deg, #1e88e5, #0d47a1); border: 3px dashed #bbdefb; }
+.chip-green { background: linear-gradient(145deg, #43a047, #1b5e20); border: 3px dashed #c8e6c9; }
+.chip-black { background: linear-gradient(145deg, #424242, #212121); border: 3px dashed #9e9e9e; }
+
+/* POT DISPLAY */
+.pot-display {
+  position: absolute;
+  top: 35%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0,0,0,0.6);
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-size: 13px;
+  color: #f0ad4e;
+  font-weight: bold;
+}
+
+/* CARDS */
+.cards-container {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 20px 0;
+}
+.playing-card {
+  width: 70px;
+  height: 100px;
+  background: linear-gradient(145deg, #fff, #f0f0f0);
+  border-radius: 8px;
+  border: 1px solid #ccc;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  position: relative;
+  transition: transform 0.2s ease;
+}
+.playing-card:hover {
+  transform: translateY(-5px);
+}
+.playing-card .rank {
+  font-size: 28px;
+  line-height: 1;
+}
+.playing-card .suit {
+  font-size: 32px;
+  line-height: 1;
+}
+.playing-card .corner {
+  position: absolute;
+  font-size: 12px;
+  line-height: 1;
+}
+.playing-card .corner-tl { top: 4px; left: 6px; }
+.playing-card .corner-br { bottom: 4px; right: 6px; transform: rotate(180deg); }
+.playing-card.hearts, .playing-card.diamonds { color: #d32f2f; }
+.playing-card.spades, .playing-card.clubs { color: #212121; }
+.playing-card.card-back {
+  background: linear-gradient(145deg, #1565c0, #0d47a1);
+  border-color: #0d47a1;
+}
+.playing-card.card-back::before {
+  content: '';
+  position: absolute;
+  top: 8px; left: 8px; right: 8px; bottom: 8px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    rgba(255,255,255,0.1) 5px,
+    rgba(255,255,255,0.1) 10px
+  );
+}
+
+/* SCENARIO INFO */
+.scenario-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  justify-content: center;
+}
+.tag {
+  background: #3a3a5a;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.tag.purpose {
+  background: linear-gradient(135deg, #4a3a6a, #3a2a5a);
+  color: #d4a5ff;
+  border: 1px solid #5a4a7a;
+}
+.tag.review {
+  background: linear-gradient(135deg, #6a3a3a, #5a2a2a);
+  color: #ffa5a5;
+  border: 1px solid #7a4a4a;
+  animation: reviewPulse 2s infinite;
+}
+@keyframes reviewPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* ACTION DISPLAY */
+.action-display {
+  text-align: center;
+  margin: 12px 0;
+  font-size: 14px;
+  color: #bbb;
+}
+.action-display .villain-action {
+  color: #d9534f;
+  font-weight: bold;
+}
+.action-display .sizing {
+  color: #f0ad4e;
+  font-weight: bold;
+}
+
+/* ACTION BUTTONS */
+.action-buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.action-btn {
+  padding: 14px 28px;
+  font-size: 15px;
+  font-weight: bold;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  min-width: 90px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  position: relative;
+  overflow: hidden;
+}
+.action-btn::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%;
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  transition: left 0.4s ease;
+}
+.action-btn:hover::before { left: 100%; }
+.action-btn:hover:not(:disabled) { transform: translateY(-2px); }
+.action-btn:active:not(:disabled) { transform: translateY(0); }
+.action-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+.action-btn.fold {
+  background: linear-gradient(145deg, #555, #444);
+  color: #eee;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+.action-btn.call {
+  background: linear-gradient(145deg, #5cb85c, #449d44);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(92, 184, 92, 0.4);
+}
+.action-btn.open {
+  background: linear-gradient(145deg, #5bc0de, #46b8da);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(91, 192, 222, 0.4);
+}
+.action-btn.threebet {
+  background: linear-gradient(145deg, #d9534f, #c9302c);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(217, 83, 79, 0.4);
+}
+.shortcut {
+  font-size: 10px;
+  opacity: 0.7;
+  display: block;
+  margin-top: 3px;
+  letter-spacing: 0;
+}
+
+/* REFLECTION PANEL */
+.reflection-panel {
+  background: linear-gradient(145deg, #2a2a5a, #252550);
+  border-radius: 8px;
+  padding: 20px;
+  text-align: center;
+  margin-top: 16px;
+  border: 1px solid #3a3a6a;
+}
+.reflection-panel h4 {
+  margin-bottom: 14px;
+  color: #d4a5ff;
+  font-size: 15px;
+}
+.reflection-btns {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.reflection-btn {
+  padding: 10px 18px;
+  border: 1px solid #555;
+  background: linear-gradient(145deg, #3a3a5a, #303050);
+  color: #eee;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.15s ease;
+}
+.reflection-btn:hover {
+  background: linear-gradient(145deg, #4a4a6a, #404060);
+  border-color: #666;
+  transform: translateY(-1px);
+}
+
+/* FEEDBACK PANEL */
+.feedback-panel { margin-top: 16px; }
+.verdict {
+  font-size: 22px;
+  font-weight: bold;
+  text-align: center;
+  padding: 12px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+.verdict.correct {
+  background: linear-gradient(145deg, #2a5a2a, #1e4a1e);
+  color: #5cb85c;
+  border: 1px solid #3a6a3a;
+}
+.verdict.acceptable {
+  background: linear-gradient(145deg, #5a4a2a, #4a3a1a);
+  color: #f0ad4e;
+  border: 1px solid #6a5a3a;
+}
+.verdict.mistake {
+  background: linear-gradient(145deg, #5a2a2a, #4a1a1a);
+  color: #d9534f;
+  border: 1px solid #6a3a3a;
+}
+
+.feedback-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.feedback-label { color: #888; min-width: 110px; }
+.feedback-value { color: #ddd; }
+
+.why-bullets { margin: 10px 0; padding-left: 20px; }
+.why-bullets li { font-size: 13px; color: #bbb; margin-bottom: 5px; }
+
+.takeaway {
+  background: linear-gradient(145deg, #3a3a6a, #303055);
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  border-left: 4px solid #5bc0de;
+  margin-top: 12px;
+}
+
+/* STATS PANEL */
+.stats-panel .stat-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 5px 0;
+  border-bottom: 1px solid #333;
+}
+.stat-row:last-child { border-bottom: none; }
+.stat-label { color: #888; }
+.stat-value { color: #eee; font-weight: 500; }
+
+.overfold-display {
+  text-align: center;
+  padding: 14px;
+  background: linear-gradient(145deg, #2a2a4a, #252540);
+  border-radius: 8px;
+  margin-top: 12px;
+  border: 1px solid #3a3a5a;
+}
+.overfold-index {
+  font-size: 32px;
+  font-weight: bold;
+}
+.overfold-label { font-size: 11px; color: #888; margin-bottom: 4px; }
+.trend-up { color: #d9534f; }
+.trend-down { color: #5cb85c; }
+.trend-flat { color: #888; }
+
+.leak-callout {
+  background: linear-gradient(145deg, #5a3a2a, #4a2a1a);
+  border-left: 4px solid #d9534f;
+  padding: 10px;
+  margin-top: 12px;
+  font-size: 12px;
+  border-radius: 0 6px 6px 0;
+}
+
+.debug-panel {
+  background: #1a1a2a;
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 10px;
+  margin-top: 12px;
+  font-family: monospace;
+  font-size: 11px;
+  max-height: 300px;
+  overflow: auto;
+}
+.debug-panel pre { white-space: pre-wrap; word-break: break-all; }
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="toolbar">
+    <label>Pool:</label>
+    <select id="poolSelect">
+      <option value="passive" selected>Passive</option>
+      <option value="aggressive">Aggressive</option>
+    </select>
+    <label>Mode:</label>
+    <select id="modeSelect">
+      <option value="mixed" selected>Mixed</option>
+      <option value="perimeter">Perimeter Hell</option>
+      <option value="defend">Defend Only</option>
+      <option value="rfi">RFI Only</option>
+      <option value="threebet">3bet Only</option>
+    </select>
+    <label><input type="checkbox" id="debugToggle"> Debug</label>
+    <span class="spacer"></span>
+    <button id="newBtn">New (N)</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+
+  <div class="main-grid">
+    <div class="main-col">
+      <div class="card" id="scenarioCard">
+        <div class="scenario-header" id="scenarioTags"></div>
+
+        <div class="table-container">
+          <div class="poker-table">
+            <div class="table-felt"></div>
+            <div class="table-logo">PREFLOP TRAINER</div>
+            <div id="seats"></div>
+            <div id="dealerButton" class="dealer-btn">D</div>
+            <div class="pot-display" id="potDisplay">POT: 2.5bb</div>
+            <div class="chip-stack" id="chipStack"></div>
+          </div>
+        </div>
+
+        <div class="cards-container" id="cardsContainer"></div>
+        <div class="action-display" id="actionDisplay"></div>
+        <div class="action-buttons" id="actionButtons"></div>
+
+        <div class="reflection-panel hidden" id="reflectionPanel">
+          <h4>What mattered most here?</h4>
+          <div class="reflection-btns">
+            <button class="reflection-btn" data-diag="RANGE">Range</button>
+            <button class="reflection-btn" data-diag="SIZING">Sizing</button>
+            <button class="reflection-btn" data-diag="HANDEDNESS">Handedness</button>
+            <button class="reflection-btn" data-diag="NOTSURE">Not sure</button>
+          </div>
+        </div>
+        <div class="feedback-panel hidden" id="feedbackPanel"></div>
+      </div>
+      <div class="debug-panel hidden" id="debugPanel">
+        <pre id="debugContent"></pre>
+      </div>
+    </div>
+
+    <div class="stats-col">
+      <div class="card stats-panel">
+        <div class="card-title">Statistics</div>
+        <div class="stat-row"><span class="stat-label">Hands Seen</span><span class="stat-value" id="statHands">0</span></div>
+        <div class="stat-row"><span class="stat-label">Correct</span><span class="stat-value" id="statCorrect">0 (0%)</span></div>
+        <div class="stat-row"><span class="stat-label">Streak / Best</span><span class="stat-value" id="statStreak">0 / 0</span></div>
+        <div class="stat-row"><span class="stat-label">Range Errors</span><span class="stat-value" id="statRangeErr">0</span></div>
+        <div class="stat-row"><span class="stat-label">Sizing Errors</span><span class="stat-value" id="statSizingErr">0</span></div>
+        <div class="stat-row"><span class="stat-label">Handedness Err</span><span class="stat-value" id="statHandednessErr">0</span></div>
+        <div class="stat-row"><span class="stat-label">Self-Diag Acc.</span><span class="stat-value" id="statDiagAcc">0%</span></div>
+        <div class="overfold-display">
+          <div class="overfold-label">Overfold Index</div>
+          <div><span class="overfold-index" id="overfoldIndex">50</span> <span id="overfoldTrend"></span></div>
+        </div>
+        <div class="leak-callout hidden" id="leakCallout"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  var RANKS = ['2','3','4','5','6','7','8','9','T','J','Q','K','A'];
+  var RANK_VALUES = {2:2,3:3,4:4,5:5,6:6,7:7,8:8,9:9,T:10,J:11,Q:12,K:13,A:14};
+  var RANK_DISPLAY = {T:'10',J:'J',Q:'Q',K:'K',A:'A'};
+  var SUITS = ['hearts','diamonds','clubs','spades'];
+  var SUIT_SYMBOLS = {hearts:'\u2665',diamonds:'\u2666',clubs:'\u2663',spades:'\u2660'};
+  var POSITIONS_6MAX = ['UTG','HJ','CO','BTN','SB','BB'];
+  var POSITIONS_7MAX = ['UTG','UTG1','HJ','CO','BTN','SB','BB'];
+  var POSITIONS_8MAX = ['UTG','UTG1','UTG2','HJ','CO','BTN','SB','BB'];
+  var STORAGE_PREFIX = 'preflopTrainer.';
+
+  // Seat positions on elliptical table (percentage based)
+  var SEAT_POSITIONS = {
+    6: [
+      {pos:'UTG', x:15, y:35}, {pos:'HJ', x:15, y:65},
+      {pos:'CO', x:35, y:88}, {pos:'BTN', x:65, y:88},
+      {pos:'SB', x:85, y:65}, {pos:'BB', x:85, y:35}
+    ],
+    7: [
+      {pos:'UTG', x:12, y:30}, {pos:'UTG1', x:12, y:55},
+      {pos:'HJ', x:20, y:80}, {pos:'CO', x:45, y:92},
+      {pos:'BTN', x:70, y:80}, {pos:'SB', x:88, y:55}, {pos:'BB', x:88, y:30}
+    ],
+    8: [
+      {pos:'UTG', x:10, y:25}, {pos:'UTG1', x:10, y:45}, {pos:'UTG2', x:10, y:65},
+      {pos:'HJ', x:25, y:85}, {pos:'CO', x:50, y:92},
+      {pos:'BTN', x:75, y:85}, {pos:'SB', x:90, y:55}, {pos:'BB', x:90, y:30}
+    ]
+  };
+
+  var state = {
+    currentSpot: null,
+    currentRec: null,
+    userAction: null,
+    selfDiagnosis: null,
+    phase: 'action',
+    stats: {
+      hands: 0, correct: 0, acceptable: 0, mistakes: 0,
+      streak: 0, bestStreak: 0,
+      rangeErrors: 0, sizingErrors: 0, handednessErrors: 0,
+      diagCorrect: 0, diagTotal: 0,
+      overfoldDeltas: [], recentResults: []
+    },
+    studentModel: { performance: 0.5, overfoldTendency: 0, overcallTendency: 0, over3betTendency: 0 },
+    reviewQueue: [],
+    leakHistory: []
+  };
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_PREFIX + 'stats', JSON.stringify(state.stats));
+      localStorage.setItem(STORAGE_PREFIX + 'studentModel', JSON.stringify(state.studentModel));
+      localStorage.setItem(STORAGE_PREFIX + 'reviewQueue', JSON.stringify(state.reviewQueue));
+      localStorage.setItem(STORAGE_PREFIX + 'leakHistory', JSON.stringify(state.leakHistory));
+    } catch(e) {}
+  }
+
+  function loadState() {
+    try {
+      var stats = localStorage.getItem(STORAGE_PREFIX + 'stats');
+      if (stats) state.stats = JSON.parse(stats);
+      var sm = localStorage.getItem(STORAGE_PREFIX + 'studentModel');
+      if (sm) state.studentModel = JSON.parse(sm);
+      var rq = localStorage.getItem(STORAGE_PREFIX + 'reviewQueue');
+      if (rq) state.reviewQueue = JSON.parse(rq);
+      var lh = localStorage.getItem(STORAGE_PREFIX + 'leakHistory');
+      if (lh) state.leakHistory = JSON.parse(lh);
+    } catch(e) {}
+  }
+
+  function resetState() {
+    state.stats = {
+      hands: 0, correct: 0, acceptable: 0, mistakes: 0,
+      streak: 0, bestStreak: 0,
+      rangeErrors: 0, sizingErrors: 0, handednessErrors: 0,
+      diagCorrect: 0, diagTotal: 0,
+      overfoldDeltas: [], recentResults: []
+    };
+    state.studentModel = { performance: 0.5, overfoldTendency: 0, overcallTendency: 0, over3betTendency: 0 };
+    state.reviewQueue = [];
+    state.leakHistory = [];
+    try {
+      var keys = Object.keys(localStorage);
+      for (var i = 0; i < keys.length; i++) {
+        if (keys[i].indexOf(STORAGE_PREFIX) === 0) localStorage.removeItem(keys[i]);
+      }
+    } catch(e) {}
+  }
+
+  function parseHand(handStr) {
+    if (!handStr || handStr.length < 2) return null;
+    var s = handStr.toUpperCase().replace(/10/g, 'T');
+    var r1, r2, suited = false, offsuit = false, pair = false;
+
+    if (s.length === 2) {
+      r1 = s[0]; r2 = s[1];
+      if (r1 === r2) pair = true;
+      else offsuit = true;
+    } else if (s.length === 3) {
+      r1 = s[0]; r2 = s[1];
+      if (s[2] === 'S') suited = true;
+      else offsuit = true;
+      if (r1 === r2) { pair = true; suited = false; offsuit = false; }
+    } else return null;
+
+    if (!RANK_VALUES[r1] || !RANK_VALUES[r2]) return null;
+
+    var v1 = RANK_VALUES[r1], v2 = RANK_VALUES[r2];
+    var highRank = v1 >= v2 ? r1 : r2;
+    var lowRank = v1 >= v2 ? r2 : r1;
+    var highVal = Math.max(v1, v2);
+    var lowVal = Math.min(v1, v2);
+    var gap = highVal - lowVal - 1;
+
+    return {
+      r1: highRank, r2: lowRank,
+      suited: suited, offsuit: offsuit, pair: pair,
+      isBroadway: highVal >= 10 && lowVal >= 10,
+      isAceX: highRank === 'A',
+      isKingX: highRank === 'K' && lowRank !== 'A',
+      isConnector: gap === 0 && !pair,
+      isOneGapper: gap === 1,
+      highRankValue: highVal,
+      lowRankValue: lowVal,
+      textLabel: pair ? highRank + highRank : highRank + lowRank + (suited ? 's' : 'o')
+    };
+  }
+
+  function getHandStrength(parsed) {
+    if (!parsed) return 0;
+    var score = 0;
+    score += parsed.highRankValue * 3 + parsed.lowRankValue * 2;
+    if (parsed.pair) score += 20 + parsed.highRankValue * 2;
+    if (parsed.suited) score += 8;
+    if (parsed.isConnector) score += 5;
+    if (parsed.isOneGapper) score += 3;
+    if (parsed.isBroadway) score += 10;
+    if (parsed.isAceX) score += 6;
+    return score;
+  }
+
+  function getPositionOrder(pos, handedness) {
+    var positions = handedness === 6 ? POSITIONS_6MAX : handedness === 7 ? POSITIONS_7MAX : POSITIONS_8MAX;
+    return positions.indexOf(pos);
+  }
+
+  function getEPTightness(pos, handedness) {
+    var order = getPositionOrder(pos, handedness);
+    if (order < 0) return 0;
+    return Math.max(0, (handedness - 4 - order));
+  }
+
+  function getRFIThreshold(pos, handedness, pool) {
+    var baselines = { BTN: 45, CO: 52, HJ: 58, UTG2: 62, UTG1: 66, UTG: 70, SB: 55 };
+    var base = baselines[pos] || 60;
+    if (handedness === 8) base += 4;
+    else if (handedness === 6) base -= 3;
+    if (pool === 'aggressive') base += 3;
+    return base;
+  }
+
+  function getDefenseThreshold(heroPos, villainPos, openSize, handedness, pool) {
+    var base = heroPos === 'BB' ? 40 : 48;
+    if (openSize <= 2.2) base -= 8;
+    else if (openSize >= 3.0) base += 10;
+    else if (openSize >= 2.5) base += 4;
+    var villainOrder = getPositionOrder(villainPos, handedness);
+    if (villainOrder >= handedness - 3) base -= 5;
+    if (pool === 'passive') base -= 5;
+    else base += 3;
+    if (handedness === 8) base += 3;
+    return base;
+  }
+
+  function get3betThreshold(heroPos, villainPos, openSize, handedness, pool) {
+    var base = 65;
+    var villainOrder = getPositionOrder(villainPos, handedness);
+    if (villainOrder >= handedness - 3) base -= 8;
+    if (pool === 'passive') base -= 6;
+    if (openSize >= 3.0) base += 5;
+    if (handedness === 8) base += 3;
+    return base;
+  }
+
+  function recommendAction(spot, studentModel) {
+    var parsed = parseHand(spot.hand);
+    if (!parsed) return { recommendedAction: 'FOLD', quality: 'PURE', confidence: 'high', learningPurpose: 'RANGE-PERIMETER', whyBullets: ['Invalid hand'], takeawayRule: 'Check hand notation.', commonErrorType: 'RANGE' };
+
+    var strength = getHandStrength(parsed);
+    var pool = spot.pool || 'passive';
+    var handedness = spot.handedness || 6;
+    var rec = { recommendedAction: 'FOLD', quality: 'PURE', confidence: 'high', learningPurpose: 'RANGE-PERIMETER', whyBullets: [], takeawayRule: '', commonErrorType: 'RANGE' };
+
+    if (spot.facing === 'unopened') {
+      if (spot.heroPos === 'BB') {
+        rec.recommendedAction = 'OPEN';
+        rec.quality = 'PURE';
+        rec.confidence = 'high';
+        rec.whyBullets = ['BB checks through when unopened'];
+        rec.takeawayRule = 'In the BB with no raise, see a free flop.';
+        return rec;
+      }
+
+      var threshold = getRFIThreshold(spot.heroPos, handedness, pool);
+      var margin = strength - threshold;
+
+      if (margin > 15) {
+        rec.recommendedAction = 'OPEN';
+        rec.quality = 'PURE';
+        rec.confidence = 'high';
+        rec.whyBullets = ['Strong hand for this position', 'Clear open'];
+      } else if (margin > 5) {
+        rec.recommendedAction = 'OPEN';
+        rec.quality = 'PURE';
+        rec.confidence = 'medium';
+        rec.whyBullets = ['Solid open from ' + spot.heroPos, handedness + '-max gives appropriate range'];
+      } else if (margin > -5) {
+        rec.recommendedAction = 'OPEN';
+        rec.quality = 'MIX';
+        rec.confidence = 'low';
+        rec.learningPurpose = 'RANGE-PERIMETER';
+        rec.whyBullets = ['Borderline - at range perimeter', parsed.suited ? 'Suitedness helps' : 'Offsuit needs stronger highs'];
+        if (handedness >= 7) rec.whyBullets.push('Tighter table');
+      } else if (margin > -12) {
+        rec.recommendedAction = 'FOLD';
+        rec.quality = 'MIX';
+        rec.confidence = 'low';
+        rec.learningPurpose = 'RANGE-PERIMETER';
+        rec.whyBullets = ['Just below threshold', 'Safe fold but not mandatory'];
+      } else {
+        rec.recommendedAction = 'FOLD';
+        rec.quality = 'PURE';
+        rec.confidence = 'high';
+        rec.whyBullets = ['Too weak for ' + spot.heroPos, 'Avoid dominated spots'];
+      }
+
+      var epTight = getEPTightness(spot.heroPos, handedness);
+      if (epTight > 0) {
+        rec.commonErrorType = 'HANDEDNESS';
+        rec.learningPurpose = 'HANDEDNESS';
+        rec.whyBullets.push('EP in ' + handedness + '-max = tight');
+      }
+
+      rec.takeawayRule = margin > 0
+        ? spot.heroPos + ' in ' + handedness + '-max: ' + parsed.textLabel + ' opens.'
+        : spot.heroPos + ' in ' + handedness + '-max: ' + parsed.textLabel + ' folds.';
+
+    } else {
+      var openSize = spot.openSizeX || 2.5;
+      var defThreshold = getDefenseThreshold(spot.heroPos, spot.villainPos, openSize, handedness, pool);
+      var threebetThreshold = get3betThreshold(spot.heroPos, spot.villainPos, openSize, handedness, pool);
+      var defMargin = strength - defThreshold;
+      var threebetMargin = strength - threebetThreshold;
+
+      if (spot.heroPos === 'SB' || spot.heroPos === 'BB') {
+        if (defMargin > 20 && threebetMargin > 10) {
+          rec.recommendedAction = '3BET';
+          rec.quality = 'PURE';
+          rec.confidence = 'high';
+          rec.learningPurpose = '3BET-PRESSURE';
+          rec.whyBullets = ['Strong 3bet value', pool === 'passive' ? 'They fold too much' : 'Build pot'];
+        } else if (defMargin > 10) {
+          rec.recommendedAction = 'CALL';
+          rec.quality = 'PURE';
+          rec.confidence = 'high';
+          rec.whyBullets = ['Comfortable defend', openSize <= 2.2 ? 'Good price' : 'Plays well postflop'];
+        } else if (defMargin > 0) {
+          rec.recommendedAction = 'CALL';
+          rec.quality = 'MIX';
+          rec.confidence = 'medium';
+          rec.learningPurpose = openSize >= 2.5 ? 'SIZING' : 'RANGE-PERIMETER';
+          rec.whyBullets = ['Borderline defend', openSize >= 2.5 ? 'Sizing makes it close' : 'At perimeter'];
+          if (pool === 'passive') rec.whyBullets.push('Avoid overfolding');
+          rec.commonErrorType = openSize >= 2.5 ? 'SIZING' : 'RANGE';
+        } else if (defMargin > -8) {
+          rec.recommendedAction = 'FOLD';
+          rec.quality = 'MIX';
+          rec.confidence = 'low';
+          rec.learningPurpose = 'SIZING';
+          rec.whyBullets = ['Marginal fold', openSize >= 2.5 ? 'Sizing forces fold' : 'Below threshold'];
+          rec.commonErrorType = 'SIZING';
+        } else {
+          rec.recommendedAction = 'FOLD';
+          rec.quality = 'PURE';
+          rec.confidence = 'high';
+          rec.whyBullets = ['Clear fold', 'Too weak'];
+        }
+
+        rec.takeawayRule = rec.recommendedAction === 'FOLD'
+          ? spot.heroPos + ' folds ' + parsed.textLabel + ' vs ' + openSize + 'x.'
+          : spot.heroPos + ' defends ' + parsed.textLabel + ' vs ' + openSize + 'x.';
+
+      } else {
+        if (threebetMargin > 15) {
+          rec.recommendedAction = '3BET';
+          rec.quality = 'PURE';
+          rec.confidence = 'high';
+          rec.learningPurpose = '3BET-PRESSURE';
+          rec.whyBullets = ['Premium 3bet', 'Isolate and build'];
+        } else if (threebetMargin > 5) {
+          rec.recommendedAction = '3BET';
+          rec.quality = 'MIX';
+          rec.confidence = 'medium';
+          rec.learningPurpose = '3BET-PRESSURE';
+          rec.whyBullets = ['3bet value/pressure', pool === 'passive' ? 'They overfold' : 'Good blockers'];
+        } else if (threebetMargin > -5 && pool === 'passive') {
+          rec.recommendedAction = '3BET';
+          rec.quality = 'MIX';
+          rec.confidence = 'low';
+          rec.learningPurpose = '3BET-PRESSURE';
+          rec.whyBullets = ['Light 3bet bluff', 'Pool overfolds', 'Fold OK too'];
+        } else {
+          rec.recommendedAction = 'FOLD';
+          rec.quality = defMargin > -5 ? 'MIX' : 'PURE';
+          rec.confidence = defMargin > -5 ? 'medium' : 'high';
+          rec.whyBullets = ['Not enough to 3bet', 'Cold call risky'];
+        }
+
+        rec.takeawayRule = rec.recommendedAction === '3BET'
+          ? spot.heroPos + ' 3bets ' + parsed.textLabel + ' vs ' + spot.villainPos + '.'
+          : spot.heroPos + ' folds ' + parsed.textLabel + ' vs ' + spot.villainPos + '.';
+      }
+    }
+
+    rec.whyBullets = rec.whyBullets.slice(0, 4);
+    return rec;
+  }
+
+  function gradeUserAction(spot, userAction, selfDiagnosis, rec) {
+    var grade = { verdict: 'MISTAKE', matchedSelfDiagnosis: false, note: '' };
+    var recAction = rec.recommendedAction;
+
+    if (userAction === recAction) {
+      grade.verdict = 'CORRECT';
+      if (selfDiagnosis === rec.commonErrorType || selfDiagnosis === 'NOTSURE') {
+        grade.matchedSelfDiagnosis = true;
+      }
+    } else if (rec.quality === 'MIX') {
+      if ((recAction === 'FOLD' && (userAction === 'CALL' || userAction === 'OPEN')) ||
+          (recAction === 'CALL' && userAction === 'FOLD') ||
+          (recAction === 'OPEN' && userAction === 'FOLD') ||
+          (recAction === '3BET' && (userAction === 'CALL' || userAction === 'FOLD'))) {
+        grade.verdict = 'ACCEPTABLE';
+        grade.note = 'Close spot - defensible.';
+      }
+      if (selfDiagnosis === rec.commonErrorType) grade.matchedSelfDiagnosis = true;
+    } else {
+      if ((recAction === 'CALL' || recAction === 'OPEN' || recAction === '3BET') && userAction === 'FOLD') {
+        grade.note = 'Overfolding - this continues.';
+      } else if (recAction === 'FOLD' && userAction !== 'FOLD') {
+        grade.note = 'Too weak for this action.';
+      }
+    }
+
+    return grade;
+  }
+
+  function generateHand(mode, studentModel) {
+    var pairs = ['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22'];
+    var broadwaySuited = ['AKs','AQs','AJs','ATs','KQs','KJs','KTs','QJs','QTs','JTs'];
+    var broadwayOffsuit = ['AKo','AQo','AJo','ATo','KQo','KJo','KTo','QJo','QTo','JTo'];
+    var suitedAces = ['A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s'];
+    var suitedKings = ['K9s','K8s','K7s','K6s','K5s','K4s','K3s','K2s'];
+    var suitedConnectors = ['T9s','98s','87s','76s','65s','54s','43s'];
+    var suitedGappers = ['T8s','97s','86s','75s','64s','53s','J9s','Q9s'];
+    var marginalOffsuit = ['K9o','K8o','K7o','K6o','Q9o','Q8o','J9o','J8o','T9o','T8o','98o','97o','87o'];
+    var weakHands = ['K5o','K4o','K3o','K2o','Q7o','Q6o','Q5o','J7o','J6o','T7o','96o','86o','76o','65o'];
+
+    var handPool = [];
+    var perf = studentModel.performance;
+
+    if (mode === 'perimeter') {
+      handPool = marginalOffsuit.concat(suitedGappers).concat(suitedKings.slice(2)).concat(weakHands.slice(0,8));
+      if (Math.random() < 0.2) handPool = handPool.concat(pairs.slice(5,10));
+    } else if (mode === 'threebet') {
+      handPool = pairs.slice(0,8).concat(broadwaySuited).concat(suitedAces.slice(0,5)).concat(broadwayOffsuit.slice(0,5));
+    } else if (mode === 'defend') {
+      handPool = suitedConnectors.concat(suitedGappers).concat(suitedKings).concat(marginalOffsuit).concat(suitedAces);
+    } else if (mode === 'rfi') {
+      handPool = pairs.concat(broadwaySuited).concat(broadwayOffsuit).concat(suitedAces).concat(suitedConnectors).concat(marginalOffsuit.slice(0,8));
+    } else {
+      if (perf > 0.6) {
+        handPool = marginalOffsuit.concat(suitedGappers).concat(suitedKings).concat(weakHands.slice(0,6));
+      } else {
+        handPool = pairs.slice(0,6).concat(broadwaySuited).concat(suitedAces).concat(suitedConnectors).concat(marginalOffsuit.slice(0,6));
+      }
+      if (Math.random() < 0.15) handPool = handPool.concat(pairs);
+    }
+
+    return handPool[Math.floor(Math.random() * handPool.length)];
+  }
+
+  function generateSpot(mode, pool, studentModel, reviewQueue) {
+    var isReview = false, reviewItem = null;
+    for (var i = 0; i < reviewQueue.length; i++) {
+      if (reviewQueue[i].dueInHands <= 0) { reviewItem = reviewQueue[i]; isReview = true; break; }
+    }
+
+    if (isReview && reviewItem) {
+      return {
+        id: 'review-' + Date.now(),
+        gameType: 'tournament', handedness: reviewItem.spot.handedness,
+        icm: 'none', effectiveBB: reviewItem.spot.effectiveBB,
+        heroPos: reviewItem.spot.heroPos, facing: reviewItem.spot.facing,
+        villainPos: reviewItem.spot.villainPos, openSizeX: reviewItem.spot.openSizeX,
+        hand: reviewItem.hand, pool: pool, mode: mode, isReview: true,
+        reviewId: reviewItem.id, originalRec: reviewItem.recommendedAction,
+        learningPurpose: reviewItem.errorType + ' (REVIEW)'
+      };
+    }
+
+    var handedness = studentModel.performance > 0.55 ? (Math.random() < 0.4 ? 8 : (Math.random() < 0.5 ? 7 : 6)) : 6;
+    var positions = handedness === 6 ? POSITIONS_6MAX : handedness === 7 ? POSITIONS_7MAX : POSITIONS_8MAX;
+
+    var heroPos, facing, villainPos = null, openSizeX = null;
+
+    if (mode === 'defend') {
+      heroPos = Math.random() < 0.6 ? 'BB' : 'SB';
+      facing = 'open';
+      var vv = positions.slice(0, positions.indexOf(heroPos));
+      villainPos = vv[Math.floor(Math.random() * vv.length)];
+    } else if (mode === 'rfi') {
+      facing = 'unopened';
+      var rp = positions.filter(function(p) { return p !== 'BB'; });
+      heroPos = rp[Math.floor(Math.random() * rp.length)];
+    } else if (mode === 'threebet') {
+      facing = 'open';
+      var hp = positions.filter(function(p) { return p !== 'BB' && p !== 'SB' && p !== 'UTG'; });
+      heroPos = hp[Math.floor(Math.random() * hp.length)] || 'BTN';
+      var vv2 = positions.slice(0, positions.indexOf(heroPos));
+      villainPos = vv2[Math.floor(Math.random() * vv2.length)];
+    } else {
+      if (Math.random() < 0.45) {
+        facing = 'unopened';
+        var rp2 = positions.filter(function(p) { return p !== 'BB'; });
+        heroPos = rp2[Math.floor(Math.random() * rp2.length)];
+      } else {
+        facing = 'open';
+        if (Math.random() < 0.5) {
+          heroPos = Math.random() < 0.6 ? 'BB' : 'SB';
+        } else {
+          var hp2 = positions.filter(function(p) { return p !== 'BB' && p !== 'SB' && p !== 'UTG'; });
+          heroPos = hp2[Math.floor(Math.random() * hp2.length)] || 'CO';
+        }
+        var vv3 = positions.slice(0, positions.indexOf(heroPos));
+        villainPos = vv3[Math.floor(Math.random() * vv3.length)];
+      }
+    }
+
+    if (facing === 'open') {
+      var sw = studentModel.performance > 0.5 ? [0.2, 0.3, 0.3, 0.2] : [0.3, 0.4, 0.2, 0.1];
+      var r = Math.random();
+      if (r < sw[0]) openSizeX = 2.0;
+      else if (r < sw[0] + sw[1]) openSizeX = 2.2;
+      else if (r < sw[0] + sw[1] + sw[2]) openSizeX = 2.5;
+      else openSizeX = 3.0;
+    }
+
+    var effectiveBB = [20, 25, 30, 40, 50][Math.floor(Math.random() * 5)];
+    var hand = generateHand(mode, studentModel);
+    var rec = recommendAction({ heroPos: heroPos, facing: facing, villainPos: villainPos, openSizeX: openSizeX, hand: hand, pool: pool, handedness: handedness }, studentModel);
+
+    return {
+      id: 'spot-' + Date.now(), gameType: 'tournament', handedness: handedness,
+      icm: 'none', effectiveBB: effectiveBB, heroPos: heroPos, facing: facing,
+      villainPos: villainPos, openSizeX: openSizeX, hand: hand, pool: pool,
+      mode: mode, isReview: false, learningPurpose: rec.learningPurpose
+    };
+  }
+
+  function updateStudentModel(grade, rec, userAction, spot) {
+    var results = state.stats.recentResults;
+    results.push({ verdict: grade.verdict, recAction: rec.recommendedAction, userAction: userAction, errorType: rec.commonErrorType });
+    if (results.length > 30) results.shift();
+    var correct = results.filter(function(r) { return r.verdict === 'CORRECT'; }).length;
+    state.studentModel.performance = correct / results.length;
+
+    var delta = 0;
+    if (userAction === 'FOLD' && (rec.recommendedAction === 'CALL' || rec.recommendedAction === 'OPEN' || rec.recommendedAction === '3BET')) {
+      delta = spot.pool === 'passive' ? 3 : 2;
+    } else if (userAction !== 'FOLD' && rec.recommendedAction === 'FOLD') {
+      delta = -2;
+    } else if (grade.verdict === 'CORRECT' && rec.recommendedAction === 'FOLD') {
+      delta = -1;
+    }
+    state.stats.overfoldDeltas.push(delta);
+    if (state.stats.overfoldDeltas.length > 50) state.stats.overfoldDeltas.shift();
+
+    state.leakHistory.push({ pos: spot.heroPos, sizing: spot.openSizeX ? (spot.openSizeX <= 2.2 ? '2.0-2.2' : spot.openSizeX <= 2.5 ? '2.5' : '3.0+') : 'N/A', errorType: rec.commonErrorType, wasMistake: grade.verdict === 'MISTAKE' });
+    if (state.leakHistory.length > 30) state.leakHistory.shift();
+  }
+
+  function detectLeaks() {
+    var recent = state.leakHistory.slice(-30).filter(function(h) { return h.wasMistake; });
+    if (recent.length < 3) return null;
+    var counts = {};
+    recent.forEach(function(h) { var k = h.errorType + '|' + h.pos; counts[k] = (counts[k] || 0) + 1; });
+    for (var key in counts) {
+      if (counts[key] >= 3) {
+        var parts = key.split('|');
+        if (parts[0] === 'RANGE') return { msg: 'Leak: Range errors from ' + parts[1], fix: 'Review hand strength here.' };
+        if (parts[0] === 'SIZING') return { msg: 'Leak: Sizing sensitivity', fix: 'Watch open size more.' };
+        if (parts[0] === 'HANDEDNESS') return { msg: 'Leak: Table size adjustment', fix: 'Tighter EP at full tables.' };
+      }
+    }
+    return null;
+  }
+
+  function getOverfoldIndex() {
+    var d = state.stats.overfoldDeltas;
+    if (!d.length) return 50;
+    var sum = 0; for (var i = 0; i < d.length; i++) sum += d[i];
+    return Math.max(0, Math.min(100, 50 + sum));
+  }
+
+  function getOverfoldTrend() {
+    var d = state.stats.overfoldDeltas;
+    if (d.length < 10) return 'flat';
+    var recent = d.slice(-20), sum = 0;
+    for (var i = 0; i < recent.length; i++) sum += recent[i];
+    return sum > 5 ? 'up' : sum < -5 ? 'down' : 'flat';
+  }
+
+  function addToReviewQueue(spot, hand, userAction, rec, errorType) {
+    state.reviewQueue.push({
+      id: 'rev-' + Date.now(),
+      spot: { handedness: spot.handedness, effectiveBB: spot.effectiveBB, heroPos: spot.heroPos, facing: spot.facing, villainPos: spot.villainPos, openSizeX: spot.openSizeX },
+      hand: hand, userAction: userAction, recommendedAction: rec.recommendedAction,
+      errorType: errorType, dueInHands: Math.floor(Math.random() * 21) + 20, attempts: 0
+    });
+  }
+
+  function decrementReviewCounters() {
+    for (var i = 0; i < state.reviewQueue.length; i++) {
+      if (state.reviewQueue[i].dueInHands > 0) state.reviewQueue[i].dueInHands--;
+    }
+  }
+
+  function handleReviewResult(reviewId, wasCorrect) {
+    for (var i = 0; i < state.reviewQueue.length; i++) {
+      if (state.reviewQueue[i].id === reviewId) {
+        if (wasCorrect) state.reviewQueue.splice(i, 1);
+        else { state.reviewQueue[i].dueInHands = Math.floor(Math.random() * 16) + 15; state.reviewQueue[i].attempts++; }
+        break;
+      }
+    }
+  }
+
+  // ========== RENDERING ==========
+  function renderTable() {
+    var spot = state.currentSpot;
+    if (!spot) return;
+
+    var seatsDiv = document.getElementById('seats');
+    while (seatsDiv.firstChild) seatsDiv.removeChild(seatsDiv.firstChild);
+
+    var positions = SEAT_POSITIONS[spot.handedness] || SEAT_POSITIONS[6];
+    var btnIdx = positions.findIndex(function(p) { return p.pos === 'BTN'; });
+
+    positions.forEach(function(seatInfo, idx) {
+      var seat = document.createElement('div');
+      seat.className = 'seat';
+      if (seatInfo.pos === spot.heroPos) seat.classList.add('hero', 'active');
+      if (seatInfo.pos === spot.villainPos) seat.classList.add('villain');
+      seat.style.left = seatInfo.x + '%';
+      seat.style.top = seatInfo.y + '%';
+
+      var circle = document.createElement('div');
+      circle.className = 'seat-circle';
+      circle.textContent = seatInfo.pos;
+
+      var label = document.createElement('div');
+      label.className = 'seat-label';
+      if (seatInfo.pos === spot.heroPos) label.textContent = 'HERO';
+      else if (seatInfo.pos === spot.villainPos) label.textContent = 'VILLAIN';
+      else label.textContent = spot.effectiveBB + 'bb';
+
+      seat.appendChild(circle);
+      seat.appendChild(label);
+      seatsDiv.appendChild(seat);
+    });
+
+    // Dealer button
+    var dealerBtn = document.getElementById('dealerButton');
+    var btnSeat = positions[btnIdx];
+    if (btnSeat) {
+      dealerBtn.style.left = (btnSeat.x + 6) + '%';
+      dealerBtn.style.top = (btnSeat.y - 12) + '%';
+    }
+
+    // Pot display
+    var potEl = document.getElementById('potDisplay');
+    if (spot.facing === 'open') {
+      var pot = 1.5 + spot.openSizeX;
+      potEl.textContent = 'POT: ' + pot.toFixed(1) + 'bb';
+    } else {
+      potEl.textContent = 'POT: 1.5bb';
+    }
+
+    // Chips
+    renderChips(spot);
+  }
+
+  function renderChips(spot) {
+    var chipStack = document.getElementById('chipStack');
+    while (chipStack.firstChild) chipStack.removeChild(chipStack.firstChild);
+
+    if (spot.facing === 'open') {
+      var colors = ['chip-red', 'chip-blue', 'chip-green'];
+      for (var i = 0; i < 3; i++) {
+        var chip = document.createElement('div');
+        chip.className = 'chip ' + colors[i % 3];
+        chip.style.top = (-i * 4) + 'px';
+        chip.style.left = (i * 2 - 4) + 'px';
+        chipStack.appendChild(chip);
+      }
+    }
+  }
+
+  function renderCards() {
+    var spot = state.currentSpot;
+    var container = document.getElementById('cardsContainer');
+    while (container.firstChild) container.removeChild(container.firstChild);
+
+    var parsed = parseHand(spot.hand);
+    if (!parsed) return;
+
+    var suits1, suits2;
+    if (parsed.suited) {
+      var s = SUITS[Math.floor(Math.random() * 4)];
+      suits1 = s; suits2 = s;
+    } else if (parsed.pair) {
+      var available = SUITS.slice();
+      suits1 = available.splice(Math.floor(Math.random() * 4), 1)[0];
+      suits2 = available[Math.floor(Math.random() * 3)];
+    } else {
+      suits1 = SUITS[Math.floor(Math.random() * 4)];
+      do { suits2 = SUITS[Math.floor(Math.random() * 4)]; } while (suits2 === suits1);
+    }
+
+    [{ rank: parsed.r1, suit: suits1 }, { rank: parsed.r2, suit: suits2 }].forEach(function(c) {
+      var card = document.createElement('div');
+      card.className = 'playing-card ' + c.suit;
+
+      var rankDisplay = RANK_DISPLAY[c.rank] || c.rank;
+      var suitSymbol = SUIT_SYMBOLS[c.suit];
+
+      var rank = document.createElement('div');
+      rank.className = 'rank';
+      rank.textContent = rankDisplay;
+
+      var suit = document.createElement('div');
+      suit.className = 'suit';
+      suit.textContent = suitSymbol;
+
+      var cornerTL = document.createElement('div');
+      cornerTL.className = 'corner corner-tl';
+      cornerTL.textContent = rankDisplay + suitSymbol;
+
+      var cornerBR = document.createElement('div');
+      cornerBR.className = 'corner corner-br';
+      cornerBR.textContent = rankDisplay + suitSymbol;
+
+      card.appendChild(cornerTL);
+      card.appendChild(rank);
+      card.appendChild(suit);
+      card.appendChild(cornerBR);
+      container.appendChild(card);
+    });
+  }
+
+  function renderScenario() {
+    var spot = state.currentSpot;
+    if (!spot) return;
+
+    var tagsDiv = document.getElementById('scenarioTags');
+    while (tagsDiv.firstChild) tagsDiv.removeChild(tagsDiv.firstChild);
+
+    function createTag(text, className) {
+      var span = document.createElement('span');
+      span.className = 'tag' + (className ? ' ' + className : '');
+      span.textContent = text;
+      return span;
+    }
+
+    tagsDiv.appendChild(createTag(spot.handedness + '-max'));
+    tagsDiv.appendChild(createTag(spot.effectiveBB + 'bb'));
+    tagsDiv.appendChild(createTag(spot.learningPurpose, 'purpose'));
+    if (spot.isReview) tagsDiv.appendChild(createTag('REVIEW', 'review'));
+
+    renderTable();
+    renderCards();
+
+    // Action display
+    var actionDisplay = document.getElementById('actionDisplay');
+    while (actionDisplay.firstChild) actionDisplay.removeChild(actionDisplay.firstChild);
+
+    if (spot.facing === 'open') {
+      var villainSpan = document.createElement('span');
+      villainSpan.className = 'villain-action';
+      villainSpan.textContent = spot.villainPos;
+      actionDisplay.appendChild(villainSpan);
+      actionDisplay.appendChild(document.createTextNode(' opens '));
+      var sizingSpan = document.createElement('span');
+      sizingSpan.className = 'sizing';
+      sizingSpan.textContent = spot.openSizeX + 'x';
+      actionDisplay.appendChild(sizingSpan);
+      actionDisplay.appendChild(document.createTextNode('. Your action?'));
+    } else {
+      actionDisplay.textContent = 'Folded to you. Your action?';
+    }
+
+    // Action buttons
+    var actionsDiv = document.getElementById('actionButtons');
+    while (actionsDiv.firstChild) actionsDiv.removeChild(actionsDiv.firstChild);
+
+    function createActionBtn(action, label, className, shortcut) {
+      var btn = document.createElement('button');
+      btn.className = 'action-btn ' + className;
+      btn.setAttribute('data-action', action);
+      btn.textContent = label;
+      var sc = document.createElement('span');
+      sc.className = 'shortcut';
+      sc.textContent = shortcut;
+      btn.appendChild(sc);
+      return btn;
+    }
+
+    if (spot.facing === 'unopened') {
+      actionsDiv.appendChild(createActionBtn('FOLD', 'Fold', 'fold', 'F'));
+      actionsDiv.appendChild(createActionBtn('OPEN', 'Open', 'open', 'O'));
+    } else if (spot.heroPos === 'BB' || spot.heroPos === 'SB') {
+      actionsDiv.appendChild(createActionBtn('FOLD', 'Fold', 'fold', 'F'));
+      actionsDiv.appendChild(createActionBtn('CALL', 'Call', 'call', 'C'));
+      actionsDiv.appendChild(createActionBtn('3BET', '3-Bet', 'threebet', 'B'));
+    } else {
+      actionsDiv.appendChild(createActionBtn('FOLD', 'Fold', 'fold', 'F'));
+      actionsDiv.appendChild(createActionBtn('3BET', '3-Bet', 'threebet', 'B'));
+    }
+  }
+
+  function renderFeedback() {
+    var panel = document.getElementById('feedbackPanel');
+    var rec = state.currentRec;
+    var grade = gradeUserAction(state.currentSpot, state.userAction, state.selfDiagnosis, rec);
+
+    while (panel.firstChild) panel.removeChild(panel.firstChild);
+
+    var verdictDiv = document.createElement('div');
+    verdictDiv.className = 'verdict ' + grade.verdict.toLowerCase();
+    verdictDiv.textContent = grade.verdict;
+    panel.appendChild(verdictDiv);
+
+    function addRow(label, value) {
+      var row = document.createElement('div');
+      row.className = 'feedback-row';
+      var lbl = document.createElement('span');
+      lbl.className = 'feedback-label';
+      lbl.textContent = label;
+      var val = document.createElement('span');
+      val.className = 'feedback-value';
+      val.textContent = value;
+      row.appendChild(lbl);
+      row.appendChild(val);
+      panel.appendChild(row);
+    }
+
+    addRow('You chose:', state.userAction);
+    addRow('Recommended:', rec.recommendedAction + ' (' + rec.quality + ')');
+    addRow('Key factor:', rec.commonErrorType);
+    addRow('Self-diagnosis:', state.selfDiagnosis + ' ' + (grade.matchedSelfDiagnosis ? '\u2713' : '\u2717'));
+
+    if (rec.whyBullets.length > 0) {
+      var ul = document.createElement('ul');
+      ul.className = 'why-bullets';
+      rec.whyBullets.forEach(function(b) {
+        var li = document.createElement('li');
+        li.textContent = b;
+        ul.appendChild(li);
+      });
+      panel.appendChild(ul);
+    }
+
+    var takeaway = document.createElement('div');
+    takeaway.className = 'takeaway';
+    takeaway.textContent = rec.takeawayRule;
+    panel.appendChild(takeaway);
+
+    if (grade.note) {
+      var noteRow = document.createElement('div');
+      noteRow.className = 'feedback-row';
+      noteRow.style.marginTop = '8px';
+      noteRow.style.color = '#f0ad4e';
+      noteRow.textContent = grade.note;
+      panel.appendChild(noteRow);
+    }
+
+    if (state.currentSpot.isReview) {
+      var improved = grade.verdict === 'CORRECT';
+      addRow('REVIEW:', improved ? 'Improved! \u2713' : 'Keep practicing');
+      handleReviewResult(state.currentSpot.reviewId, improved);
+    }
+
+    updateStats(grade, rec);
+  }
+
+  function updateStats(grade, rec) {
+    state.stats.hands++;
+    if (grade.verdict === 'CORRECT') {
+      state.stats.correct++;
+      state.stats.streak++;
+      if (state.stats.streak > state.stats.bestStreak) state.stats.bestStreak = state.stats.streak;
+    } else if (grade.verdict === 'ACCEPTABLE') {
+      state.stats.acceptable++;
+      state.stats.streak++;
+      if (state.stats.streak > state.stats.bestStreak) state.stats.bestStreak = state.stats.streak;
+    } else {
+      state.stats.mistakes++;
+      state.stats.streak = 0;
+      if (rec.commonErrorType === 'RANGE') state.stats.rangeErrors++;
+      else if (rec.commonErrorType === 'SIZING') state.stats.sizingErrors++;
+      else if (rec.commonErrorType === 'HANDEDNESS') state.stats.handednessErrors++;
+      if (!state.currentSpot.isReview) addToReviewQueue(state.currentSpot, state.currentSpot.hand, state.userAction, rec, rec.commonErrorType);
+    }
+
+    if (grade.matchedSelfDiagnosis) state.stats.diagCorrect++;
+    state.stats.diagTotal++;
+
+    updateStudentModel(grade, rec, state.userAction, state.currentSpot);
+    decrementReviewCounters();
+    saveState();
+    renderStats();
+  }
+
+  function renderStats() {
+    document.getElementById('statHands').textContent = state.stats.hands;
+    var pct = state.stats.hands > 0 ? Math.round(state.stats.correct / state.stats.hands * 100) : 0;
+    document.getElementById('statCorrect').textContent = state.stats.correct + ' (' + pct + '%)';
+    document.getElementById('statStreak').textContent = state.stats.streak + ' / ' + state.stats.bestStreak;
+    document.getElementById('statRangeErr').textContent = state.stats.rangeErrors;
+    document.getElementById('statSizingErr').textContent = state.stats.sizingErrors;
+    document.getElementById('statHandednessErr').textContent = state.stats.handednessErrors;
+    var diagPct = state.stats.diagTotal > 0 ? Math.round(state.stats.diagCorrect / state.stats.diagTotal * 100) : 0;
+    document.getElementById('statDiagAcc').textContent = diagPct + '%';
+
+    document.getElementById('overfoldIndex').textContent = getOverfoldIndex();
+    var trend = getOverfoldTrend();
+    var trendEl = document.getElementById('overfoldTrend');
+    trendEl.textContent = trend === 'up' ? '\u2191' : trend === 'down' ? '\u2193' : '\u2192';
+    trendEl.className = 'trend-' + trend;
+
+    var leak = detectLeaks();
+    var leakEl = document.getElementById('leakCallout');
+    if (leak) {
+      while (leakEl.firstChild) leakEl.removeChild(leakEl.firstChild);
+      var strong = document.createElement('strong');
+      strong.textContent = leak.msg;
+      leakEl.appendChild(strong);
+      leakEl.appendChild(document.createElement('br'));
+      leakEl.appendChild(document.createTextNode(leak.fix));
+      leakEl.classList.remove('hidden');
+    } else {
+      leakEl.classList.add('hidden');
+    }
+  }
+
+  function renderDebug() {
+    var panel = document.getElementById('debugPanel');
+    if (!document.getElementById('debugToggle').checked) { panel.classList.add('hidden'); return; }
+    panel.classList.remove('hidden');
+    document.getElementById('debugContent').textContent = JSON.stringify({
+      spot: state.currentSpot, recommendation: state.currentRec,
+      userAction: state.userAction, selfDiagnosis: state.selfDiagnosis,
+      studentModel: state.studentModel, reviewQueue: state.reviewQueue.length
+    }, null, 2);
+  }
+
+  function newScenario() {
+    var pool = document.getElementById('poolSelect').value;
+    var mode = document.getElementById('modeSelect').value;
+    state.currentSpot = generateSpot(mode, pool, state.studentModel, state.reviewQueue);
+    state.currentRec = recommendAction(state.currentSpot, state.studentModel);
+    state.userAction = null;
+    state.selfDiagnosis = null;
+    state.phase = 'action';
+
+    document.getElementById('reflectionPanel').classList.add('hidden');
+    document.getElementById('feedbackPanel').classList.add('hidden');
+    var btns = document.querySelectorAll('.action-btn');
+    for (var i = 0; i < btns.length; i++) btns[i].disabled = false;
+
+    renderScenario();
+    renderDebug();
+  }
+
+  function handleAction(action) {
+    if (state.phase !== 'action') return;
+    state.userAction = action;
+    state.phase = 'reflection';
+    var btns = document.querySelectorAll('.action-btn');
+    for (var i = 0; i < btns.length; i++) btns[i].disabled = true;
+    document.getElementById('reflectionPanel').classList.remove('hidden');
+  }
+
+  function handleDiagnosis(diag) {
+    if (state.phase !== 'reflection') return;
+    state.selfDiagnosis = diag;
+    state.phase = 'feedback';
+    document.getElementById('reflectionPanel').classList.add('hidden');
+    document.getElementById('feedbackPanel').classList.remove('hidden');
+    renderFeedback();
+    renderDebug();
+    setTimeout(function() { if (state.phase === 'feedback') newScenario(); }, 1200);
+  }
+
+  function init() {
+    loadState();
+    renderStats();
+
+    document.getElementById('actionButtons').addEventListener('click', function(e) {
+      var target = e.target;
+      while (target && !target.classList.contains('action-btn')) target = target.parentElement;
+      if (target && target.classList.contains('action-btn')) handleAction(target.getAttribute('data-action'));
+    });
+
+    document.getElementById('reflectionPanel').addEventListener('click', function(e) {
+      if (e.target.classList.contains('reflection-btn')) handleDiagnosis(e.target.getAttribute('data-diag'));
+    });
+
+    document.getElementById('newBtn').addEventListener('click', newScenario);
+    document.getElementById('resetBtn').addEventListener('click', function() {
+      if (confirm('Reset all stats?')) { resetState(); renderStats(); newScenario(); }
+    });
+    document.getElementById('debugToggle').addEventListener('change', renderDebug);
+    document.getElementById('poolSelect').addEventListener('change', newScenario);
+    document.getElementById('modeSelect').addEventListener('change', newScenario);
+
+    document.addEventListener('keydown', function(e) {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      var key = e.key.toUpperCase();
+      if (state.phase === 'action') {
+        if (key === 'F') handleAction('FOLD');
+        else if (key === 'C') handleAction('CALL');
+        else if (key === 'O') handleAction('OPEN');
+        else if (key === 'B') handleAction('3BET');
+      } else if (state.phase === 'reflection') {
+        if (key === 'R') handleDiagnosis('RANGE');
+        else if (key === 'S') handleDiagnosis('SIZING');
+        else if (key === 'H') handleDiagnosis('HANDEDNESS');
+        else if (key === 'U') handleDiagnosis('NOTSURE');
+      }
+      if (key === 'N') newScenario();
+    });
+
+    newScenario();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

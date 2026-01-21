@@ -150,6 +150,74 @@ body {
 .seat.hero .seat-label, .seat.villain .seat-label {
   color: #aaa;
 }
+.seat.folded .seat-circle {
+  opacity: 0.35;
+  border-color: #333;
+}
+.seat.folded .seat-label {
+  opacity: 0.4;
+}
+
+/* MINI CARDS ON SEATS */
+.seat-cards {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+}
+.mini-card {
+  width: 18px;
+  height: 24px;
+  background: linear-gradient(145deg, #1565c0, #0d47a1);
+  border-radius: 3px;
+  border: 1px solid #0d47a1;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+}
+.mini-card:nth-child(2) {
+  margin-left: -8px;
+  transform: rotate(8deg);
+}
+.mini-card:nth-child(1) {
+  transform: rotate(-8deg);
+}
+.seat.folded .seat-cards {
+  display: none;
+}
+
+/* BLIND CHIPS */
+.blind-chip {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(145deg, #f0ad4e, #d9943a);
+  color: #333;
+  font-size: 8px;
+  font-weight: bold;
+  padding: 2px 5px;
+  border-radius: 8px;
+  border: 1px solid #c9842a;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  white-space: nowrap;
+}
+.blind-chip.sb { background: linear-gradient(145deg, #aaa, #888); border-color: #666; }
+.blind-chip.bb { background: linear-gradient(145deg, #f0ad4e, #d9943a); }
+
+/* VILLAIN BET CHIP */
+.bet-chip {
+  position: absolute;
+  font-size: 9px;
+  font-weight: bold;
+  color: #fff;
+  background: linear-gradient(145deg, #e53935, #b71c1c);
+  padding: 3px 6px;
+  border-radius: 10px;
+  border: 2px dashed #ffcdd2;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  white-space: nowrap;
+}
 
 /* DEALER BUTTON */
 .dealer-btn {
@@ -1143,6 +1211,36 @@ body {
   }
 
   // ========== RENDERING ==========
+  function getPlayerStatus(pos, spot) {
+    var positionList = spot.handedness === 6 ? POSITIONS_6MAX : spot.handedness === 7 ? POSITIONS_7MAX : POSITIONS_8MAX;
+    var posIdx = positionList.indexOf(pos);
+    var heroIdx = positionList.indexOf(spot.heroPos);
+    var villainIdx = spot.villainPos ? positionList.indexOf(spot.villainPos) : -1;
+
+    // SB and BB always have cards (posted blinds)
+    if (pos === 'SB' || pos === 'BB') return 'cards';
+
+    // Hero always has cards
+    if (pos === spot.heroPos) return 'cards';
+
+    // Villain (opener) has cards
+    if (pos === spot.villainPos) return 'cards';
+
+    if (spot.facing === 'unopened') {
+      // RFI: everyone before hero folded
+      if (posIdx < heroIdx) return 'folded';
+      // Positions after hero haven't acted but have cards
+      return 'cards';
+    } else {
+      // Facing open: positions before villain folded
+      if (posIdx < villainIdx) return 'folded';
+      // Positions between villain and hero folded
+      if (posIdx > villainIdx && posIdx < heroIdx) return 'folded';
+      // Positions after hero have cards (haven't acted)
+      return 'cards';
+    }
+  }
+
   function renderTable() {
     var spot = state.currentSpot;
     if (!spot) return;
@@ -1156,10 +1254,27 @@ body {
     positions.forEach(function(seatInfo, idx) {
       var seat = document.createElement('div');
       seat.className = 'seat';
+      var status = getPlayerStatus(seatInfo.pos, spot);
+
       if (seatInfo.pos === spot.heroPos) seat.classList.add('hero', 'active');
-      if (seatInfo.pos === spot.villainPos) seat.classList.add('villain');
+      else if (seatInfo.pos === spot.villainPos) seat.classList.add('villain');
+      else if (status === 'folded') seat.classList.add('folded');
+
       seat.style.left = seatInfo.x + '%';
       seat.style.top = seatInfo.y + '%';
+
+      // Mini cards for players with cards (not hero, shown separately)
+      if (status === 'cards' && seatInfo.pos !== spot.heroPos) {
+        var cardsDiv = document.createElement('div');
+        cardsDiv.className = 'seat-cards';
+        var card1 = document.createElement('div');
+        card1.className = 'mini-card';
+        var card2 = document.createElement('div');
+        card2.className = 'mini-card';
+        cardsDiv.appendChild(card1);
+        cardsDiv.appendChild(card2);
+        seat.appendChild(cardsDiv);
+      }
 
       var circle = document.createElement('div');
       circle.className = 'seat-circle';
@@ -1169,10 +1284,25 @@ body {
       label.className = 'seat-label';
       if (seatInfo.pos === spot.heroPos) label.textContent = 'HERO';
       else if (seatInfo.pos === spot.villainPos) label.textContent = 'VILLAIN';
+      else if (status === 'folded') label.textContent = 'FOLD';
       else label.textContent = spot.effectiveBB + 'bb';
 
       seat.appendChild(circle);
       seat.appendChild(label);
+
+      // Blind chips for SB and BB
+      if (seatInfo.pos === 'SB') {
+        var sbChip = document.createElement('div');
+        sbChip.className = 'blind-chip sb';
+        sbChip.textContent = '0.5';
+        seat.appendChild(sbChip);
+      } else if (seatInfo.pos === 'BB') {
+        var bbChip = document.createElement('div');
+        bbChip.className = 'blind-chip bb';
+        bbChip.textContent = '1';
+        seat.appendChild(bbChip);
+      }
+
       seatsDiv.appendChild(seat);
     });
 
@@ -1202,6 +1332,26 @@ body {
     while (chipStack.firstChild) chipStack.removeChild(chipStack.firstChild);
 
     if (spot.facing === 'open') {
+      // Show villain's bet amount near center
+      var positions = SEAT_POSITIONS[spot.handedness] || SEAT_POSITIONS[6];
+      var villainSeat = positions.find(function(p) { return p.pos === spot.villainPos; });
+
+      if (villainSeat) {
+        // Calculate position between villain and center
+        var betX = villainSeat.x + (50 - villainSeat.x) * 0.4;
+        var betY = villainSeat.y + (50 - villainSeat.y) * 0.4;
+
+        var betChip = document.createElement('div');
+        betChip.className = 'bet-chip';
+        betChip.textContent = spot.openSizeX + 'bb';
+        betChip.style.position = 'absolute';
+        betChip.style.left = betX + '%';
+        betChip.style.top = betY + '%';
+        betChip.style.transform = 'translate(-50%, -50%)';
+        document.getElementById('seats').appendChild(betChip);
+      }
+
+      // Chip stack in pot
       var colors = ['chip-red', 'chip-blue', 'chip-green'];
       for (var i = 0; i < 3; i++) {
         var chip = document.createElement('div');

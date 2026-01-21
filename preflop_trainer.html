@@ -359,9 +359,53 @@ body {
   border: 1px solid #7a4a4a;
   animation: reviewPulse 2s infinite;
 }
+.tag.spottype {
+  background: linear-gradient(135deg, #2a4a3a, #1a3a2a);
+  color: #7fffaf;
+  border: 1px solid #3a5a4a;
+  font-weight: bold;
+}
+.tag.spottype.rfi { background: linear-gradient(135deg, #3a4a6a, #2a3a5a); color: #7fafff; border-color: #4a5a7a; }
+.tag.spottype.defend { background: linear-gradient(135deg, #5a4a3a, #4a3a2a); color: #ffc77f; border-color: #6a5a4a; }
+.tag.spottype.threebet { background: linear-gradient(135deg, #5a3a4a, #4a2a3a); color: #ff7faf; border-color: #6a4a5a; }
+.tag.focus { background: linear-gradient(135deg, #2a6a4a, #1a5a3a); color: #7fffcf; border: 1px solid #3a7a5a; animation: focusPulse 1.5s infinite; }
 @keyframes reviewPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.7; }
+}
+@keyframes focusPulse {
+  0%, 100% { box-shadow: 0 0 5px rgba(127, 255, 207, 0.4); }
+  50% { box-shadow: 0 0 15px rgba(127, 255, 207, 0.7); }
+}
+
+/* Generalize drill button */
+.generalize-btn {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 20px;
+  background: linear-gradient(145deg, #4a3a6a, #3a2a5a);
+  color: #d4a5ff;
+  border: 1px solid #5a4a7a;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+.generalize-btn:hover {
+  background: linear-gradient(145deg, #5a4a7a, #4a3a6a);
+  transform: translateY(-1px);
+}
+
+/* Focus mode button */
+.focus-btn {
+  background: linear-gradient(145deg, #2a6a4a, #1a5a3a);
+  color: #7fffcf;
+  border-color: #3a7a5a;
+}
+.focus-btn:hover {
+  background: linear-gradient(145deg, #3a7a5a, #2a6a4a);
 }
 
 /* ACTION DISPLAY */
@@ -564,6 +608,17 @@ body {
   font-size: 12px;
   border-radius: 0 6px 6px 0;
 }
+.leak-callout button {
+  margin-top: 8px;
+  padding: 6px 12px;
+  background: linear-gradient(145deg, #d9534f, #c9302c);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.leak-callout button:hover { opacity: 0.9; }
 
 .debug-panel {
   background: #1a1a2a;
@@ -573,10 +628,14 @@ body {
   margin-top: 12px;
   font-family: monospace;
   font-size: 11px;
-  max-height: 300px;
+  max-height: 500px;
   overflow: auto;
 }
 .debug-panel pre { white-space: pre-wrap; word-break: break-all; }
+.diag-pass { color: #5cb85c; }
+.diag-fail { color: #d9534f; }
+.diag-warn { color: #f0ad4e; }
+.diag-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid #333; }
 
 .hidden { display: none !important; }
 </style>
@@ -599,6 +658,7 @@ body {
     </select>
     <label><input type="checkbox" id="debugToggle"> Debug</label>
     <span class="spacer"></span>
+    <button id="diagBtn" class="hidden">Run Diagnostics</button>
     <button id="newBtn">New (N)</button>
     <button id="resetBtn">Reset</button>
   </div>
@@ -626,10 +686,10 @@ body {
         <div class="reflection-panel hidden" id="reflectionPanel">
           <h4>What mattered most here?</h4>
           <div class="reflection-btns">
-            <button class="reflection-btn" data-diag="RANGE">Range</button>
-            <button class="reflection-btn" data-diag="SIZING">Sizing</button>
-            <button class="reflection-btn" data-diag="HANDEDNESS">Handedness</button>
-            <button class="reflection-btn" data-diag="NOTSURE">Not sure</button>
+            <button class="reflection-btn" data-diag="RANGE">Range (R)</button>
+            <button class="reflection-btn" data-diag="SIZING">Sizing (S)</button>
+            <button class="reflection-btn" data-diag="HANDEDNESS">Handedness (H)</button>
+            <button class="reflection-btn" data-diag="NOTSURE">Not sure (U)</button>
           </div>
         </div>
         <div class="feedback-panel hidden" id="feedbackPanel"></div>
@@ -649,6 +709,7 @@ body {
         <div class="stat-row"><span class="stat-label">Sizing Errors</span><span class="stat-value" id="statSizingErr">0</span></div>
         <div class="stat-row"><span class="stat-label">Handedness Err</span><span class="stat-value" id="statHandednessErr">0</span></div>
         <div class="stat-row"><span class="stat-label">Self-Diag Acc.</span><span class="stat-value" id="statDiagAcc">0%</span></div>
+        <div class="stat-row"><span class="stat-label">Review Improve</span><span class="stat-value" id="statReviewImprove">0%</span></div>
         <div class="overfold-display">
           <div class="overfold-label">Overfold Index</div>
           <div><span class="overfold-index" id="overfoldIndex">50</span> <span id="overfoldTrend"></span></div>
@@ -672,8 +733,9 @@ body {
   var POSITIONS_7MAX = ['UTG','UTG1','HJ','CO','BTN','SB','BB'];
   var POSITIONS_8MAX = ['UTG','UTG1','UTG2','HJ','CO','BTN','SB','BB'];
   var STORAGE_PREFIX = 'preflopTrainer.';
+  var PREMIUM_HANDS = ['AA','KK','QQ','JJ','AKs','AKo'];
+  var DEBOUNCE_MS = 150;
 
-  // Seat positions on elliptical table (percentage based, clockwise action)
   var SEAT_POSITIONS = {
     6: [
       {pos:'UTG', x:85, y:35}, {pos:'HJ', x:85, y:65},
@@ -692,22 +754,34 @@ body {
     ]
   };
 
+  // Borderline fallback pools per spot type
+  var BORDERLINE_POOLS = {
+    RFI: ['KJo','QJs','JTs','T9s','98s','87s','A9s','A8s','KTs','K9s','QTo','J9s','76s','65s','55','66','77'],
+    DEFEND: ['K9s','Q9s','J9s','T8s','97s','86s','75s','64s','A5s','A4s','A3s','K8o','Q8o','J8o','T9o','98o','87o'],
+    '3BET': ['ATs','A9s','AJo','KQs','KJs','QJs','JTs','T9s','98s','87s','A5s','A4s','KQo','KJo','QJo','66','77','88']
+  };
+
   var state = {
     currentSpot: null,
     currentRec: null,
     userAction: null,
     selfDiagnosis: null,
     phase: 'action',
+    lastActionTime: 0,
+    validActions: [],
     stats: {
       hands: 0, correct: 0, acceptable: 0, mistakes: 0,
       streak: 0, bestStreak: 0,
       rangeErrors: 0, sizingErrors: 0, handednessErrors: 0,
       diagCorrect: 0, diagTotal: 0,
+      reviewAttempts: 0, reviewSuccess: 0,
       overfoldDeltas: [], recentResults: []
     },
     studentModel: { performance: 0.5, overfoldTendency: 0, overcallTendency: 0, over3betTendency: 0 },
     reviewQueue: [],
-    leakHistory: []
+    leakHistory: [],
+    focusMode: { active: false, remainingHands: 0, constraint: null },
+    diagnosticsResults: null
   };
 
   function saveState() {
@@ -716,6 +790,7 @@ body {
       localStorage.setItem(STORAGE_PREFIX + 'studentModel', JSON.stringify(state.studentModel));
       localStorage.setItem(STORAGE_PREFIX + 'reviewQueue', JSON.stringify(state.reviewQueue));
       localStorage.setItem(STORAGE_PREFIX + 'leakHistory', JSON.stringify(state.leakHistory));
+      localStorage.setItem(STORAGE_PREFIX + 'focusMode', JSON.stringify(state.focusMode));
     } catch(e) {}
   }
 
@@ -729,6 +804,8 @@ body {
       if (rq) state.reviewQueue = JSON.parse(rq);
       var lh = localStorage.getItem(STORAGE_PREFIX + 'leakHistory');
       if (lh) state.leakHistory = JSON.parse(lh);
+      var fm = localStorage.getItem(STORAGE_PREFIX + 'focusMode');
+      if (fm) state.focusMode = JSON.parse(fm);
     } catch(e) {}
   }
 
@@ -738,11 +815,13 @@ body {
       streak: 0, bestStreak: 0,
       rangeErrors: 0, sizingErrors: 0, handednessErrors: 0,
       diagCorrect: 0, diagTotal: 0,
+      reviewAttempts: 0, reviewSuccess: 0,
       overfoldDeltas: [], recentResults: []
     };
     state.studentModel = { performance: 0.5, overfoldTendency: 0, overcallTendency: 0, over3betTendency: 0 };
     state.reviewQueue = [];
     state.leakHistory = [];
+    state.focusMode = { active: false, remainingHands: 0, constraint: null };
     try {
       var keys = Object.keys(localStorage);
       for (var i = 0; i < keys.length; i++) {
@@ -784,28 +863,112 @@ body {
       isKingX: highRank === 'K' && lowRank !== 'A',
       isConnector: gap === 0 && !pair,
       isOneGapper: gap === 1,
+      isTwoGapper: gap === 2,
       highRankValue: highVal,
       lowRankValue: lowVal,
+      gap: gap,
       textLabel: pair ? highRank + highRank : highRank + lowRank + (suited ? 's' : 'o')
     };
   }
 
-  function getHandStrength(parsed) {
+  function getHandStrength(parsed, context) {
     if (!parsed) return 0;
+    context = context || {};
     var score = 0;
     score += parsed.highRankValue * 3 + parsed.lowRankValue * 2;
     if (parsed.pair) score += 20 + parsed.highRankValue * 2;
-    if (parsed.suited) score += 8;
+    if (parsed.suited) {
+      score += 8;
+      if (parsed.isConnector) score += 3;
+      if (parsed.isOneGapper) score += 2;
+      if (context.deepStack) score += 2;
+    }
     if (parsed.isConnector) score += 5;
     if (parsed.isOneGapper) score += 3;
     if (parsed.isBroadway) score += 10;
-    if (parsed.isAceX) score += 6;
+    if (parsed.isAceX) {
+      score += 6;
+      if (context.is3betSpot) score += 3;
+    }
+    if (parsed.offsuit && !parsed.isBroadway && parsed.highRankValue < 12) {
+      if (context.isEP) score -= 4;
+      if (context.handedness === 8) score -= 3;
+    }
+    if (parsed.isKingX && parsed.suited && context.is3betSpot) score += 2;
     return score;
+  }
+
+  function handStrengthScore(handStr, context) {
+    var parsed = parseHand(handStr);
+    if (!parsed) return 0;
+    var raw = getHandStrength(parsed, context);
+    return Math.min(100, Math.max(0, (raw - 15) * (100 / 85)));
+  }
+
+  var ALL_HANDS = (function() {
+    var hands = [];
+    var ranks = ['A','K','Q','J','T','9','8','7','6','5','4','3','2'];
+    for (var i = 0; i < ranks.length; i++) hands.push(ranks[i] + ranks[i]);
+    for (var i = 0; i < ranks.length; i++) {
+      for (var j = i + 1; j < ranks.length; j++) {
+        hands.push(ranks[i] + ranks[j] + 's');
+        hands.push(ranks[i] + ranks[j] + 'o');
+      }
+    }
+    return hands;
+  })();
+
+  function sampleHandNearThreshold(threshold, bandWidth, context, spotType) {
+    bandWidth = bandWidth || 12;
+    var minScore = Math.max(0, threshold - bandWidth);
+    var maxScore = Math.min(100, threshold + bandWidth);
+    var maxTries = 3;
+    var candidates = [];
+
+    for (var attempt = 0; attempt < maxTries && candidates.length === 0; attempt++) {
+      var expandedMin = Math.max(0, minScore - attempt * 8);
+      var expandedMax = Math.min(100, maxScore + attempt * 8);
+      candidates = ALL_HANDS.filter(function(h) {
+        var score = handStrengthScore(h, context);
+        return score >= expandedMin && score <= expandedMax;
+      });
+    }
+
+    if (candidates.length === 0) {
+      var fallbackPool = BORDERLINE_POOLS[spotType] || BORDERLINE_POOLS.RFI;
+      return fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+    }
+
+    var weighted = [];
+    candidates.forEach(function(h) {
+      var score = handStrengthScore(h, context);
+      var dist = Math.abs(score - threshold);
+      var weight = Math.max(1, Math.round(bandWidth - dist));
+      for (var i = 0; i < weight; i++) weighted.push(h);
+    });
+
+    return weighted[Math.floor(Math.random() * weighted.length)];
+  }
+
+  function isPremiumHand(hand) {
+    var norm = hand.toUpperCase().replace(/10/g, 'T');
+    if (norm.length === 2 && norm[0] === norm[1]) {
+      return ['AA','KK','QQ','JJ'].indexOf(norm) >= 0;
+    }
+    var p = parseHand(hand);
+    if (!p) return false;
+    var label = p.textLabel;
+    return PREMIUM_HANDS.indexOf(label) >= 0 || PREMIUM_HANDS.indexOf(label.replace('s','o')) >= 0 || PREMIUM_HANDS.indexOf(label.replace('o','s')) >= 0;
   }
 
   function getPositionOrder(pos, handedness) {
     var positions = handedness === 6 ? POSITIONS_6MAX : handedness === 7 ? POSITIONS_7MAX : POSITIONS_8MAX;
     return positions.indexOf(pos);
+  }
+
+  function isEarlyPosition(pos, handedness) {
+    var order = getPositionOrder(pos, handedness);
+    return order >= 0 && order < handedness - 4;
   }
 
   function getEPTightness(pos, handedness) {
@@ -837,10 +1000,11 @@ body {
   }
 
   function get3betThreshold(heroPos, villainPos, openSize, handedness, pool) {
-    var base = 65;
+    var base = 58;
     var villainOrder = getPositionOrder(villainPos, handedness);
-    if (villainOrder >= handedness - 3) base -= 8;
-    if (pool === 'passive') base -= 6;
+    if (villainOrder >= handedness - 3) base -= 10;
+    if (villainOrder >= handedness - 2) base -= 5;
+    if (pool === 'passive') base -= 8;
     if (openSize >= 3.0) base += 5;
     if (handedness === 8) base += 3;
     return base;
@@ -850,7 +1014,13 @@ body {
     var parsed = parseHand(spot.hand);
     if (!parsed) return { recommendedAction: 'FOLD', quality: 'PURE', confidence: 'high', learningPurpose: 'RANGE-PERIMETER', whyBullets: ['Invalid hand'], takeawayRule: 'Check hand notation.', commonErrorType: 'RANGE' };
 
-    var strength = getHandStrength(parsed);
+    var context = {
+      deepStack: spot.effectiveBB >= 40,
+      isEP: isEarlyPosition(spot.heroPos, spot.handedness),
+      handedness: spot.handedness,
+      is3betSpot: spot.facing === 'open' && spot.heroPos !== 'BB' && spot.heroPos !== 'SB'
+    };
+    var strength = getHandStrength(parsed, context);
     var pool = spot.pool || 'passive';
     var handedness = spot.handedness || 6;
     var rec = { recommendedAction: 'FOLD', quality: 'PURE', confidence: 'high', learningPurpose: 'RANGE-PERIMETER', whyBullets: [], takeawayRule: '', commonErrorType: 'RANGE' };
@@ -917,12 +1087,18 @@ body {
       var threebetMargin = strength - threebetThreshold;
 
       if (spot.heroPos === 'SB' || spot.heroPos === 'BB') {
-        if (defMargin > 20 && threebetMargin > 10) {
+        if (threebetMargin > 15) {
           rec.recommendedAction = '3BET';
           rec.quality = 'PURE';
           rec.confidence = 'high';
           rec.learningPurpose = '3BET-PRESSURE';
           rec.whyBullets = ['Strong 3bet value', pool === 'passive' ? 'They fold too much' : 'Build pot'];
+        } else if (threebetMargin > 5) {
+          rec.recommendedAction = '3BET';
+          rec.quality = 'MIX';
+          rec.confidence = 'medium';
+          rec.learningPurpose = '3BET-PRESSURE';
+          rec.whyBullets = ['3bet for value/pressure', 'Vs steal attempt'];
         } else if (defMargin > 10) {
           rec.recommendedAction = 'CALL';
           rec.quality = 'PURE';
@@ -951,23 +1127,23 @@ body {
         }
 
         rec.takeawayRule = rec.recommendedAction === 'FOLD'
-          ? spot.heroPos + ' folds ' + parsed.textLabel + ' vs ' + openSize + 'x.'
-          : spot.heroPos + ' defends ' + parsed.textLabel + ' vs ' + openSize + 'x.';
+          ? spot.heroPos + ' folds ' + parsed.textLabel + ' vs ' + openSize + 'x from ' + spot.villainPos + '.'
+          : spot.heroPos + ' ' + (rec.recommendedAction === '3BET' ? '3bets' : 'defends') + ' ' + parsed.textLabel + ' vs ' + openSize + 'x.';
 
       } else {
-        if (threebetMargin > 15) {
+        if (threebetMargin > 12) {
           rec.recommendedAction = '3BET';
           rec.quality = 'PURE';
           rec.confidence = 'high';
           rec.learningPurpose = '3BET-PRESSURE';
           rec.whyBullets = ['Premium 3bet', 'Isolate and build'];
-        } else if (threebetMargin > 5) {
+        } else if (threebetMargin > 0) {
           rec.recommendedAction = '3BET';
           rec.quality = 'MIX';
           rec.confidence = 'medium';
           rec.learningPurpose = '3BET-PRESSURE';
           rec.whyBullets = ['3bet value/pressure', pool === 'passive' ? 'They overfold' : 'Good blockers'];
-        } else if (threebetMargin > -5 && pool === 'passive') {
+        } else if (threebetMargin > -10 && pool === 'passive') {
           rec.recommendedAction = '3BET';
           rec.quality = 'MIX';
           rec.confidence = 'low';
@@ -975,8 +1151,8 @@ body {
           rec.whyBullets = ['Light 3bet bluff', 'Pool overfolds', 'Fold OK too'];
         } else {
           rec.recommendedAction = 'FOLD';
-          rec.quality = defMargin > -5 ? 'MIX' : 'PURE';
-          rec.confidence = defMargin > -5 ? 'medium' : 'high';
+          rec.quality = threebetMargin > -15 ? 'MIX' : 'PURE';
+          rec.confidence = threebetMargin > -15 ? 'medium' : 'high';
           rec.whyBullets = ['Not enough to 3bet', 'Cold call risky'];
         }
 
@@ -1003,7 +1179,8 @@ body {
       if ((recAction === 'FOLD' && (userAction === 'CALL' || userAction === 'OPEN')) ||
           (recAction === 'CALL' && userAction === 'FOLD') ||
           (recAction === 'OPEN' && userAction === 'FOLD') ||
-          (recAction === '3BET' && (userAction === 'CALL' || userAction === 'FOLD'))) {
+          (recAction === '3BET' && (userAction === 'CALL' || userAction === 'FOLD')) ||
+          (recAction === 'CALL' && userAction === '3BET')) {
         grade.verdict = 'ACCEPTABLE';
         grade.note = 'Close spot - defensible.';
       }
@@ -1019,48 +1196,81 @@ body {
     return grade;
   }
 
-  function generateHand(mode, studentModel) {
-    var pairs = ['AA','KK','QQ','JJ','TT','99','88','77','66','55','44','33','22'];
-    var broadwaySuited = ['AKs','AQs','AJs','ATs','KQs','KJs','KTs','QJs','QTs','JTs'];
-    var broadwayOffsuit = ['AKo','AQo','AJo','ATo','KQo','KJo','KTo','QJo','QTo','JTo'];
-    var suitedAces = ['A9s','A8s','A7s','A6s','A5s','A4s','A3s','A2s'];
-    var suitedKings = ['K9s','K8s','K7s','K6s','K5s','K4s','K3s','K2s'];
-    var suitedConnectors = ['T9s','98s','87s','76s','65s','54s','43s'];
-    var suitedGappers = ['T8s','97s','86s','75s','64s','53s','J9s','Q9s'];
-    var marginalOffsuit = ['K9o','K8o','K7o','K6o','Q9o','Q8o','J9o','J8o','T9o','T8o','98o','97o','87o'];
-    var weakHands = ['K5o','K4o','K3o','K2o','Q7o','Q6o','Q5o','J7o','J6o','T7o','96o','86o','76o','65o'];
-
-    var handPool = [];
+  function generateHand(spotParams, studentModel) {
+    var mode = spotParams.mode || 'mixed';
+    var heroPos = spotParams.heroPos;
+    var villainPos = spotParams.villainPos;
+    var facing = spotParams.facing;
+    var openSizeX = spotParams.openSizeX || 2.5;
+    var handedness = spotParams.handedness || 6;
+    var pool = spotParams.pool || 'passive';
     var perf = studentModel.performance;
+    var spotType = classifySpotType(facing, heroPos);
 
-    if (mode === 'perimeter') {
-      handPool = marginalOffsuit.concat(suitedGappers).concat(suitedKings.slice(2)).concat(weakHands.slice(0,8));
-      if (Math.random() < 0.2) handPool = handPool.concat(pairs.slice(5,10));
-    } else if (mode === 'threebet') {
-      handPool = pairs.slice(0,8).concat(broadwaySuited).concat(suitedAces.slice(0,5)).concat(broadwayOffsuit.slice(0,5));
-    } else if (mode === 'defend') {
-      handPool = suitedConnectors.concat(suitedGappers).concat(suitedKings).concat(marginalOffsuit).concat(suitedAces);
-    } else if (mode === 'rfi') {
-      handPool = pairs.concat(broadwaySuited).concat(broadwayOffsuit).concat(suitedAces).concat(suitedConnectors).concat(marginalOffsuit.slice(0,8));
-    } else {
-      if (perf > 0.6) {
-        handPool = marginalOffsuit.concat(suitedGappers).concat(suitedKings).concat(weakHands.slice(0,6));
+    var context = {
+      deepStack: spotParams.effectiveBB >= 40,
+      isEP: isEarlyPosition(heroPos, handedness),
+      handedness: handedness,
+      is3betSpot: spotType === '3BET' || (spotType === 'DEFEND' && mode === 'threebet')
+    };
+
+    var threshold;
+    var bandWidth = perf > 0.6 ? 10 : 15;
+
+    if (facing === 'unopened') {
+      threshold = getRFIThreshold(heroPos, handedness, pool);
+    } else if (heroPos === 'SB' || heroPos === 'BB') {
+      if (mode === 'threebet') {
+        threshold = get3betThreshold(heroPos, villainPos, openSizeX, handedness, pool);
       } else {
-        handPool = pairs.slice(0,6).concat(broadwaySuited).concat(suitedAces).concat(suitedConnectors).concat(marginalOffsuit.slice(0,6));
+        threshold = getDefenseThreshold(heroPos, villainPos, openSizeX, handedness, pool);
       }
-      if (Math.random() < 0.15) handPool = handPool.concat(pairs);
+    } else {
+      threshold = get3betThreshold(heroPos, villainPos, openSizeX, handedness, pool);
     }
 
-    return handPool[Math.floor(Math.random() * handPool.length)];
+    var normalizedThreshold = Math.max(20, Math.min(80, threshold));
+
+    if (mode === 'perimeter') {
+      bandWidth = 8;
+      return sampleHandNearThreshold(normalizedThreshold, bandWidth, context, spotType);
+    }
+
+    var r = Math.random();
+    if (r < 0.75) {
+      return sampleHandNearThreshold(normalizedThreshold, bandWidth, context, spotType);
+    } else if (r < 0.85) {
+      return sampleHandNearThreshold(Math.max(25, normalizedThreshold - 20), 15, context, spotType);
+    } else {
+      return sampleHandNearThreshold(Math.min(75, normalizedThreshold + 15), 12, context, spotType);
+    }
+  }
+
+  function classifySpotType(facing, heroPos) {
+    if (facing === 'unopened') return 'RFI';
+    if (heroPos === 'SB' || heroPos === 'BB') return 'DEFEND';
+    return '3BET';
+  }
+
+  function getValidActions(spotType) {
+    if (spotType === 'RFI') return ['FOLD', 'OPEN'];
+    if (spotType === 'DEFEND') return ['FOLD', 'CALL', '3BET'];
+    return ['FOLD', '3BET'];
   }
 
   function generateSpot(mode, pool, studentModel, reviewQueue) {
+    if (state.focusMode.active && state.focusMode.remainingHands > 0) {
+      var c = state.focusMode.constraint;
+      if (c && c.mode) mode = c.mode;
+    }
+
     var isReview = false, reviewItem = null;
     for (var i = 0; i < reviewQueue.length; i++) {
       if (reviewQueue[i].dueInHands <= 0) { reviewItem = reviewQueue[i]; isReview = true; break; }
     }
 
     if (isReview && reviewItem) {
+      var spotType = classifySpotType(reviewItem.spot.facing, reviewItem.spot.heroPos);
       return {
         id: 'review-' + Date.now(),
         gameType: 'tournament', handedness: reviewItem.spot.handedness,
@@ -1069,7 +1279,9 @@ body {
         villainPos: reviewItem.spot.villainPos, openSizeX: reviewItem.spot.openSizeX,
         hand: reviewItem.hand, pool: pool, mode: mode, isReview: true,
         reviewId: reviewItem.id, originalRec: reviewItem.recommendedAction,
-        learningPurpose: reviewItem.errorType + ' (REVIEW)'
+        learningPurpose: reviewItem.errorType + ' (REVIEW)',
+        spotType: spotType,
+        thresholdBand: reviewItem.thresholdBand
       };
     }
 
@@ -1077,6 +1289,7 @@ body {
     var positions = handedness === 6 ? POSITIONS_6MAX : handedness === 7 ? POSITIONS_7MAX : POSITIONS_8MAX;
 
     var heroPos, facing, villainPos = null, openSizeX = null;
+    var learningPurpose = 'RANGE-PERIMETER';
 
     if (mode === 'defend') {
       heroPos = Math.random() < 0.6 ? 'BB' : 'SB';
@@ -1087,20 +1300,30 @@ body {
       facing = 'unopened';
       var rp = positions.filter(function(p) { return p !== 'BB'; });
       heroPos = rp[Math.floor(Math.random() * rp.length)];
+      if (isEarlyPosition(heroPos, handedness) && handedness >= 7) {
+        learningPurpose = 'HANDEDNESS';
+      }
     } else if (mode === 'threebet') {
       facing = 'open';
-      var hp = positions.filter(function(p) { return p !== 'BB' && p !== 'SB' && p !== 'UTG'; });
-      heroPos = hp[Math.floor(Math.random() * hp.length)] || 'BTN';
-      var vv2 = positions.slice(0, positions.indexOf(heroPos));
-      villainPos = vv2[Math.floor(Math.random() * vv2.length)];
+      heroPos = Math.random() < 0.6 ? 'BB' : 'SB';
+      if (Math.random() < 0.85) {
+        villainPos = Math.random() < 0.6 ? 'BTN' : 'CO';
+      } else {
+        var vv2 = positions.slice(0, positions.indexOf('CO'));
+        villainPos = vv2.length > 0 ? vv2[Math.floor(Math.random() * vv2.length)] : 'HJ';
+      }
+      learningPurpose = '3BET-PRESSURE';
     } else {
       if (Math.random() < 0.45) {
         facing = 'unopened';
         var rp2 = positions.filter(function(p) { return p !== 'BB'; });
         heroPos = rp2[Math.floor(Math.random() * rp2.length)];
+        if (isEarlyPosition(heroPos, handedness) && handedness >= 7) {
+          learningPurpose = 'HANDEDNESS';
+        }
       } else {
         facing = 'open';
-        if (Math.random() < 0.5) {
+        if (Math.random() < 0.75) {
           heroPos = Math.random() < 0.6 ? 'BB' : 'SB';
         } else {
           var hp2 = positions.filter(function(p) { return p !== 'BB' && p !== 'SB' && p !== 'UTG'; });
@@ -1112,23 +1335,46 @@ body {
     }
 
     if (facing === 'open') {
-      var sw = studentModel.performance > 0.5 ? [0.2, 0.3, 0.3, 0.2] : [0.3, 0.4, 0.2, 0.1];
+      var sizingPurpose = learningPurpose === 'SIZING';
+      var sw;
+      if (sizingPurpose || Math.random() < 0.3) {
+        sw = [0.35, 0.15, 0.15, 0.35];
+      } else {
+        sw = studentModel.performance > 0.5 ? [0.2, 0.3, 0.3, 0.2] : [0.3, 0.4, 0.2, 0.1];
+      }
       var r = Math.random();
       if (r < sw[0]) openSizeX = 2.0;
       else if (r < sw[0] + sw[1]) openSizeX = 2.2;
       else if (r < sw[0] + sw[1] + sw[2]) openSizeX = 2.5;
       else openSizeX = 3.0;
+
+      if (openSizeX === 2.0 || openSizeX === 3.0) {
+        learningPurpose = 'SIZING';
+      }
     }
 
     var effectiveBB = [20, 25, 30, 40, 50][Math.floor(Math.random() * 5)];
-    var hand = generateHand(mode, studentModel);
-    var rec = recommendAction({ heroPos: heroPos, facing: facing, villainPos: villainPos, openSizeX: openSizeX, hand: hand, pool: pool, handedness: handedness }, studentModel);
+    var spotType = classifySpotType(facing, heroPos);
+
+    var spotParams = {
+      mode: mode, heroPos: heroPos, villainPos: villainPos,
+      facing: facing, openSizeX: openSizeX, handedness: handedness, pool: pool,
+      effectiveBB: effectiveBB
+    };
+    var hand = generateHand(spotParams, studentModel);
+
+    var rec = recommendAction({ heroPos: heroPos, facing: facing, villainPos: villainPos, openSizeX: openSizeX, hand: hand, pool: pool, handedness: handedness, effectiveBB: effectiveBB }, studentModel);
+
+    if (rec.learningPurpose && rec.learningPurpose !== 'RANGE-PERIMETER') {
+      learningPurpose = rec.learningPurpose;
+    }
 
     return {
       id: 'spot-' + Date.now(), gameType: 'tournament', handedness: handedness,
       icm: 'none', effectiveBB: effectiveBB, heroPos: heroPos, facing: facing,
       villainPos: villainPos, openSizeX: openSizeX, hand: hand, pool: pool,
-      mode: mode, isReview: false, learningPurpose: rec.learningPurpose
+      mode: mode, isReview: false, learningPurpose: learningPurpose,
+      spotType: spotType
     };
   }
 
@@ -1141,33 +1387,74 @@ body {
 
     var delta = 0;
     if (userAction === 'FOLD' && (rec.recommendedAction === 'CALL' || rec.recommendedAction === 'OPEN' || rec.recommendedAction === '3BET')) {
-      delta = spot.pool === 'passive' ? 3 : 2;
+      delta = Math.min(3, spot.pool === 'passive' ? 3 : 2);
     } else if (userAction !== 'FOLD' && rec.recommendedAction === 'FOLD') {
-      delta = -2;
+      delta = Math.max(-3, -2);
     } else if (grade.verdict === 'CORRECT' && rec.recommendedAction === 'FOLD') {
       delta = -1;
     }
     state.stats.overfoldDeltas.push(delta);
     if (state.stats.overfoldDeltas.length > 50) state.stats.overfoldDeltas.shift();
 
-    state.leakHistory.push({ pos: spot.heroPos, sizing: spot.openSizeX ? (spot.openSizeX <= 2.2 ? '2.0-2.2' : spot.openSizeX <= 2.5 ? '2.5' : '3.0+') : 'N/A', errorType: rec.commonErrorType, wasMistake: grade.verdict === 'MISTAKE' });
+    var sizeBucket = spot.openSizeX ? (spot.openSizeX <= 2.2 ? '2.0-2.2' : spot.openSizeX <= 2.5 ? '2.5' : '3.0+') : 'N/A';
+    state.leakHistory.push({
+      pos: spot.heroPos,
+      sizing: sizeBucket,
+      errorType: rec.commonErrorType,
+      wasMistake: grade.verdict === 'MISTAKE',
+      spotType: spot.spotType
+    });
     if (state.leakHistory.length > 30) state.leakHistory.shift();
+
+    if (state.focusMode.active) {
+      state.focusMode.remainingHands--;
+      if (state.focusMode.remainingHands <= 0) {
+        state.focusMode.active = false;
+        state.focusMode.constraint = null;
+      }
+    }
   }
 
   function detectLeaks() {
     var recent = state.leakHistory.slice(-30).filter(function(h) { return h.wasMistake; });
     if (recent.length < 3) return null;
     var counts = {};
-    recent.forEach(function(h) { var k = h.errorType + '|' + h.pos; counts[k] = (counts[k] || 0) + 1; });
+    recent.forEach(function(h) {
+      var k = h.errorType + '|' + h.pos + '|' + h.sizing;
+      counts[k] = (counts[k] || 0) + 1;
+    });
     for (var key in counts) {
       if (counts[key] >= 3) {
         var parts = key.split('|');
-        if (parts[0] === 'RANGE') return { msg: 'Leak: Range errors from ' + parts[1], fix: 'Review hand strength here.' };
-        if (parts[0] === 'SIZING') return { msg: 'Leak: Sizing sensitivity', fix: 'Watch open size more.' };
-        if (parts[0] === 'HANDEDNESS') return { msg: 'Leak: Table size adjustment', fix: 'Tighter EP at full tables.' };
+        var errorType = parts[0];
+        var pos = parts[1];
+        var sizing = parts[2];
+        var constraint = { mode: 'mixed' };
+
+        if (errorType === 'RANGE') {
+          return { msg: 'Leak: Range errors from ' + pos, fix: 'Review hand strength.', constraint: constraint };
+        }
+        if (errorType === 'SIZING') {
+          constraint.mode = 'defend';
+          return { msg: 'Leak: Sizing sensitivity at ' + sizing, fix: 'Focus on sizing impact.', constraint: constraint };
+        }
+        if (errorType === 'HANDEDNESS') {
+          constraint.mode = 'rfi';
+          return { msg: 'Leak: Table size adjustment', fix: 'Tighter EP at full tables.', constraint: constraint };
+        }
       }
     }
     return null;
+  }
+
+  function activateFocusMode(constraint) {
+    state.focusMode = {
+      active: true,
+      remainingHands: 10,
+      constraint: constraint
+    };
+    saveState();
+    newScenario();
   }
 
   function getOverfoldIndex() {
@@ -1186,11 +1473,21 @@ body {
   }
 
   function addToReviewQueue(spot, hand, userAction, rec, errorType) {
+    var threshold;
+    if (spot.facing === 'unopened') {
+      threshold = getRFIThreshold(spot.heroPos, spot.handedness, spot.pool);
+    } else if (spot.heroPos === 'SB' || spot.heroPos === 'BB') {
+      threshold = getDefenseThreshold(spot.heroPos, spot.villainPos, spot.openSizeX, spot.handedness, spot.pool);
+    } else {
+      threshold = get3betThreshold(spot.heroPos, spot.villainPos, spot.openSizeX, spot.handedness, spot.pool);
+    }
+
     state.reviewQueue.push({
       id: 'rev-' + Date.now(),
       spot: { handedness: spot.handedness, effectiveBB: spot.effectiveBB, heroPos: spot.heroPos, facing: spot.facing, villainPos: spot.villainPos, openSizeX: spot.openSizeX },
       hand: hand, userAction: userAction, recommendedAction: rec.recommendedAction,
-      errorType: errorType, dueInHands: Math.floor(Math.random() * 21) + 20, attempts: 0
+      errorType: errorType, dueInHands: Math.floor(Math.random() * 21) + 15, attempts: 0,
+      thresholdBand: threshold
     });
   }
 
@@ -1201,13 +1498,96 @@ body {
   }
 
   function handleReviewResult(reviewId, wasCorrect) {
+    state.stats.reviewAttempts++;
+    if (wasCorrect) state.stats.reviewSuccess++;
     for (var i = 0; i < state.reviewQueue.length; i++) {
       if (state.reviewQueue[i].id === reviewId) {
         if (wasCorrect) state.reviewQueue.splice(i, 1);
-        else { state.reviewQueue[i].dueInHands = Math.floor(Math.random() * 16) + 15; state.reviewQueue[i].attempts++; }
+        else {
+          state.reviewQueue[i].dueInHands = Math.floor(Math.random() * 16) + 10;
+          state.reviewQueue[i].attempts++;
+        }
         break;
       }
     }
+  }
+
+  // ========== DIAGNOSTICS ==========
+  function runDiagnostics() {
+    var modes = ['mixed', 'perimeter', 'defend', 'rfi', 'threebet'];
+    var results = {};
+    var pool = 'passive';
+    var testModel = { performance: 0.5 };
+
+    modes.forEach(function(mode) {
+      var strengths = [];
+      var hands = [];
+      var premiumCount = 0;
+      var heroPosCounts = {};
+      var villainPosCounts = {};
+      var sizingCounts = { '2.0': 0, '2.2': 0, '2.5': 0, '3.0': 0 };
+      var bandHits = 0;
+
+      for (var i = 0; i < 300; i++) {
+        var spot = generateSpot(mode, pool, testModel, []);
+        var strength = handStrengthScore(spot.hand);
+        strengths.push(strength);
+        hands.push(spot.hand);
+
+        if (isPremiumHand(spot.hand)) premiumCount++;
+
+        heroPosCounts[spot.heroPos] = (heroPosCounts[spot.heroPos] || 0) + 1;
+        if (spot.villainPos) villainPosCounts[spot.villainPos] = (villainPosCounts[spot.villainPos] || 0) + 1;
+        if (spot.openSizeX) sizingCounts[spot.openSizeX.toString()] = (sizingCounts[spot.openSizeX.toString()] || 0) + 1;
+
+        if (strength >= 35 && strength <= 65) bandHits++;
+      }
+
+      strengths.sort(function(a, b) { return a - b; });
+      var p10 = strengths[Math.floor(strengths.length * 0.1)];
+      var p50 = strengths[Math.floor(strengths.length * 0.5)];
+      var p90 = strengths[Math.floor(strengths.length * 0.9)];
+
+      var handFreq = {};
+      hands.forEach(function(h) { handFreq[h] = (handFreq[h] || 0) + 1; });
+      var topHands = Object.keys(handFreq).sort(function(a, b) { return handFreq[b] - handFreq[a]; }).slice(0, 10);
+
+      var sbBbPct = ((heroPosCounts['SB'] || 0) + (heroPosCounts['BB'] || 0)) / 300 * 100;
+      var coBtnVillainPct = ((villainPosCounts['CO'] || 0) + (villainPosCounts['BTN'] || 0)) / Math.max(1, Object.values(villainPosCounts).reduce(function(a, b) { return a + b; }, 0)) * 100;
+
+      results[mode] = {
+        p10: p10.toFixed(1), p50: p50.toFixed(1), p90: p90.toFixed(1),
+        spread: (p90 - p10).toFixed(1),
+        premiumPct: (premiumCount / 300 * 100).toFixed(1),
+        bandHitPct: (bandHits / 300 * 100).toFixed(1),
+        topHands: topHands,
+        heroPos: heroPosCounts,
+        villainPos: villainPosCounts,
+        sizing: sizingCounts,
+        sbBbPct: sbBbPct.toFixed(1),
+        coBtnVillainPct: coBtnVillainPct.toFixed(1)
+      };
+    });
+
+    var warnings = [];
+    if (parseFloat(results.threebet.premiumPct) > 12) {
+      warnings.push('FAIL: Threebet premium hands ' + results.threebet.premiumPct + '% > 12%');
+    }
+    if (parseFloat(results.threebet.coBtnVillainPct) < 70) {
+      warnings.push('FAIL: Threebet villain CO/BTN ' + results.threebet.coBtnVillainPct + '% < 70%');
+    }
+    if (parseFloat(results.threebet.sbBbPct) < 60) {
+      warnings.push('FAIL: Threebet hero SB/BB ' + results.threebet.sbBbPct + '% < 60%');
+    }
+    if (parseFloat(results.defend.sbBbPct) < 85) {
+      warnings.push('FAIL: Defend hero SB/BB ' + results.defend.sbBbPct + '% < 85%');
+    }
+    if (parseFloat(results.perimeter.spread) >= parseFloat(results.mixed.spread)) {
+      warnings.push('WARN: Perimeter spread ' + results.perimeter.spread + ' >= mixed ' + results.mixed.spread);
+    }
+
+    state.diagnosticsResults = { results: results, warnings: warnings };
+    renderDebug();
   }
 
   // ========== RENDERING ==========
@@ -1217,26 +1597,16 @@ body {
     var heroIdx = positionList.indexOf(spot.heroPos);
     var villainIdx = spot.villainPos ? positionList.indexOf(spot.villainPos) : -1;
 
-    // SB and BB always have cards (posted blinds)
     if (pos === 'SB' || pos === 'BB') return 'cards';
-
-    // Hero always has cards
     if (pos === spot.heroPos) return 'cards';
-
-    // Villain (opener) has cards
     if (pos === spot.villainPos) return 'cards';
 
     if (spot.facing === 'unopened') {
-      // RFI: everyone before hero folded
       if (posIdx < heroIdx) return 'folded';
-      // Positions after hero haven't acted but have cards
       return 'cards';
     } else {
-      // Facing open: positions before villain folded
       if (posIdx < villainIdx) return 'folded';
-      // Positions between villain and hero folded
       if (posIdx > villainIdx && posIdx < heroIdx) return 'folded';
-      // Positions after hero have cards (haven't acted)
       return 'cards';
     }
   }
@@ -1263,7 +1633,6 @@ body {
       seat.style.left = seatInfo.x + '%';
       seat.style.top = seatInfo.y + '%';
 
-      // Mini cards for players with cards (not hero, shown separately)
       if (status === 'cards' && seatInfo.pos !== spot.heroPos) {
         var cardsDiv = document.createElement('div');
         cardsDiv.className = 'seat-cards';
@@ -1290,7 +1659,6 @@ body {
       seat.appendChild(circle);
       seat.appendChild(label);
 
-      // Blind chips for SB and BB
       if (seatInfo.pos === 'SB') {
         var sbChip = document.createElement('div');
         sbChip.className = 'blind-chip sb';
@@ -1306,7 +1674,6 @@ body {
       seatsDiv.appendChild(seat);
     });
 
-    // Dealer button
     var dealerBtn = document.getElementById('dealerButton');
     var btnSeat = positions[btnIdx];
     if (btnSeat) {
@@ -1314,7 +1681,6 @@ body {
       dealerBtn.style.top = (btnSeat.y - 12) + '%';
     }
 
-    // Pot display
     var potEl = document.getElementById('potDisplay');
     if (spot.facing === 'open') {
       var pot = 1.5 + spot.openSizeX;
@@ -1323,7 +1689,6 @@ body {
       potEl.textContent = 'POT: 1.5bb';
     }
 
-    // Chips
     renderChips(spot);
   }
 
@@ -1332,12 +1697,10 @@ body {
     while (chipStack.firstChild) chipStack.removeChild(chipStack.firstChild);
 
     if (spot.facing === 'open') {
-      // Show villain's bet amount near center
       var positions = SEAT_POSITIONS[spot.handedness] || SEAT_POSITIONS[6];
       var villainSeat = positions.find(function(p) { return p.pos === spot.villainPos; });
 
       if (villainSeat) {
-        // Calculate position between villain and center
         var betX = villainSeat.x + (50 - villainSeat.x) * 0.4;
         var betY = villainSeat.y + (50 - villainSeat.y) * 0.4;
 
@@ -1351,7 +1714,6 @@ body {
         document.getElementById('seats').appendChild(betChip);
       }
 
-      // Chip stack in pot
       var colors = ['chip-red', 'chip-blue', 'chip-green'];
       for (var i = 0; i < 3; i++) {
         var chip = document.createElement('div');
@@ -1429,15 +1791,19 @@ body {
       return span;
     }
 
+    var spotTypeClass = 'spottype ' + (spot.spotType || 'rfi').toLowerCase();
+    tagsDiv.appendChild(createTag(spot.spotType || 'RFI', spotTypeClass));
     tagsDiv.appendChild(createTag(spot.handedness + '-max'));
     tagsDiv.appendChild(createTag(spot.effectiveBB + 'bb'));
     tagsDiv.appendChild(createTag(spot.learningPurpose, 'purpose'));
     if (spot.isReview) tagsDiv.appendChild(createTag('REVIEW', 'review'));
+    if (state.focusMode.active) {
+      tagsDiv.appendChild(createTag('FOCUS ' + state.focusMode.remainingHands, 'focus'));
+    }
 
     renderTable();
     renderCards();
 
-    // Action display
     var actionDisplay = document.getElementById('actionDisplay');
     while (actionDisplay.firstChild) actionDisplay.removeChild(actionDisplay.firstChild);
 
@@ -1456,7 +1822,6 @@ body {
       actionDisplay.textContent = 'Folded to you. Your action?';
     }
 
-    // Action buttons
     var actionsDiv = document.getElementById('actionButtons');
     while (actionsDiv.firstChild) actionsDiv.removeChild(actionsDiv.firstChild);
 
@@ -1472,10 +1837,13 @@ body {
       return btn;
     }
 
-    if (spot.facing === 'unopened') {
+    var spotType = spot.spotType || classifySpotType(spot.facing, spot.heroPos);
+    state.validActions = getValidActions(spotType);
+
+    if (spotType === 'RFI') {
       actionsDiv.appendChild(createActionBtn('FOLD', 'Fold', 'fold', 'F'));
       actionsDiv.appendChild(createActionBtn('OPEN', 'Open', 'open', 'O'));
-    } else if (spot.heroPos === 'BB' || spot.heroPos === 'SB') {
+    } else if (spotType === 'DEFEND') {
       actionsDiv.appendChild(createActionBtn('FOLD', 'Fold', 'fold', 'F'));
       actionsDiv.appendChild(createActionBtn('CALL', 'Call', 'call', 'C'));
       actionsDiv.appendChild(createActionBtn('3BET', '3-Bet', 'threebet', 'B'));
@@ -1529,7 +1897,8 @@ body {
 
     var takeaway = document.createElement('div');
     takeaway.className = 'takeaway';
-    takeaway.textContent = rec.takeawayRule;
+    var purposeRef = state.currentSpot.learningPurpose ? ' [' + state.currentSpot.learningPurpose + ']' : '';
+    takeaway.textContent = rec.takeawayRule + purposeRef;
     panel.appendChild(takeaway);
 
     if (grade.note) {
@@ -1547,7 +1916,82 @@ body {
       handleReviewResult(state.currentSpot.reviewId, improved);
     }
 
+    var actionRow = document.createElement('div');
+    actionRow.style.display = 'flex';
+    actionRow.style.gap = '10px';
+    actionRow.style.marginTop = '12px';
+
+    var generalizeBtn = document.createElement('button');
+    generalizeBtn.className = 'generalize-btn';
+    generalizeBtn.style.flex = '1';
+    generalizeBtn.textContent = '\u21BB Generalize (G)';
+    generalizeBtn.onclick = function() { generateSimilarSpot(); };
+    actionRow.appendChild(generalizeBtn);
+
+    var nextBtn = document.createElement('button');
+    nextBtn.className = 'generalize-btn';
+    nextBtn.style.flex = '1';
+    nextBtn.style.background = 'linear-gradient(145deg, #3a4a5a, #2a3a4a)';
+    nextBtn.style.color = '#7fafdf';
+    nextBtn.style.borderColor = '#4a5a6a';
+    nextBtn.textContent = 'Next Hand (N)';
+    nextBtn.onclick = function() { newScenario(); };
+    actionRow.appendChild(nextBtn);
+
+    panel.appendChild(actionRow);
+
     updateStats(grade, rec);
+  }
+
+  function generateSimilarSpot() {
+    var spot = state.currentSpot;
+    var pool = document.getElementById('poolSelect').value;
+
+    var positions = spot.handedness === 6 ? POSITIONS_6MAX : spot.handedness === 7 ? POSITIONS_7MAX : POSITIONS_8MAX;
+    var heroPos = spot.heroPos;
+    var facing = spot.facing;
+    var villainPos = spot.villainPos;
+    var openSizeX = spot.openSizeX;
+
+    if (facing === 'open' && Math.random() < 0.5) {
+      var sizes = [2.0, 2.2, 2.5, 3.0];
+      var currentIdx = sizes.indexOf(openSizeX);
+      if (currentIdx >= 0) {
+        var newIdx = Math.max(0, Math.min(3, currentIdx + (Math.random() < 0.5 ? -1 : 1)));
+        openSizeX = sizes[newIdx];
+      }
+    }
+
+    var spotParams = {
+      mode: spot.mode, heroPos: heroPos, villainPos: villainPos,
+      facing: facing, openSizeX: openSizeX, handedness: spot.handedness, pool: pool,
+      effectiveBB: spot.effectiveBB
+    };
+    var hand = generateHand(spotParams, state.studentModel);
+    var spotType = classifySpotType(facing, heroPos);
+
+    var rec = recommendAction({
+      heroPos: heroPos, facing: facing, villainPos: villainPos,
+      openSizeX: openSizeX, hand: hand, pool: pool, handedness: spot.handedness, effectiveBB: spot.effectiveBB
+    }, state.studentModel);
+
+    state.currentSpot = {
+      id: 'gen-' + Date.now(), gameType: 'tournament', handedness: spot.handedness,
+      icm: 'none', effectiveBB: spot.effectiveBB, heroPos: heroPos, facing: facing,
+      villainPos: villainPos, openSizeX: openSizeX, hand: hand, pool: pool,
+      mode: spot.mode, isReview: false, learningPurpose: rec.learningPurpose + ' (GEN)',
+      spotType: spotType
+    };
+    state.currentRec = rec;
+    state.userAction = null;
+    state.selfDiagnosis = null;
+    state.phase = 'action';
+
+    document.getElementById('reflectionPanel').classList.add('hidden');
+    document.getElementById('feedbackPanel').classList.add('hidden');
+
+    renderScenario();
+    renderDebug();
   }
 
   function updateStats(grade, rec) {
@@ -1588,6 +2032,8 @@ body {
     document.getElementById('statHandednessErr').textContent = state.stats.handednessErrors;
     var diagPct = state.stats.diagTotal > 0 ? Math.round(state.stats.diagCorrect / state.stats.diagTotal * 100) : 0;
     document.getElementById('statDiagAcc').textContent = diagPct + '%';
+    var reviewPct = state.stats.reviewAttempts > 0 ? Math.round(state.stats.reviewSuccess / state.stats.reviewAttempts * 100) : 0;
+    document.getElementById('statReviewImprove').textContent = reviewPct + '%';
 
     document.getElementById('overfoldIndex').textContent = getOverfoldIndex();
     var trend = getOverfoldTrend();
@@ -1597,13 +2043,17 @@ body {
 
     var leak = detectLeaks();
     var leakEl = document.getElementById('leakCallout');
-    if (leak) {
+    if (leak && !state.focusMode.active) {
       while (leakEl.firstChild) leakEl.removeChild(leakEl.firstChild);
       var strong = document.createElement('strong');
       strong.textContent = leak.msg;
       leakEl.appendChild(strong);
       leakEl.appendChild(document.createElement('br'));
       leakEl.appendChild(document.createTextNode(leak.fix));
+      var focusBtn = document.createElement('button');
+      focusBtn.textContent = 'Focus Mode (10 hands)';
+      focusBtn.onclick = function() { activateFocusMode(leak.constraint); };
+      leakEl.appendChild(focusBtn);
       leakEl.classList.remove('hidden');
     } else {
       leakEl.classList.add('hidden');
@@ -1612,13 +2062,52 @@ body {
 
   function renderDebug() {
     var panel = document.getElementById('debugPanel');
-    if (!document.getElementById('debugToggle').checked) { panel.classList.add('hidden'); return; }
+    var diagBtn = document.getElementById('diagBtn');
+    if (!document.getElementById('debugToggle').checked) {
+      panel.classList.add('hidden');
+      diagBtn.classList.add('hidden');
+      return;
+    }
     panel.classList.remove('hidden');
-    document.getElementById('debugContent').textContent = JSON.stringify({
-      spot: state.currentSpot, recommendation: state.currentRec,
-      userAction: state.userAction, selfDiagnosis: state.selfDiagnosis,
-      studentModel: state.studentModel, reviewQueue: state.reviewQueue.length
+    diagBtn.classList.remove('hidden');
+
+    var content = JSON.stringify({
+      spot: state.currentSpot,
+      recommendation: state.currentRec,
+      userAction: state.userAction,
+      selfDiagnosis: state.selfDiagnosis,
+      studentModel: state.studentModel,
+      reviewQueueLen: state.reviewQueue.length,
+      focusMode: state.focusMode,
+      validActions: state.validActions,
+      overfoldDeltas: state.stats.overfoldDeltas.slice(-10),
+      overfoldIndex: getOverfoldIndex()
     }, null, 2);
+
+    if (state.diagnosticsResults) {
+      content += '\n\n=== DIAGNOSTICS ===\n';
+      var dr = state.diagnosticsResults;
+      dr.warnings.forEach(function(w) {
+        var cls = w.indexOf('FAIL') >= 0 ? 'diag-fail' : 'diag-warn';
+        content += '<span class="' + cls + '">' + w + '</span>\n';
+      });
+      if (dr.warnings.length === 0) {
+        content += '<span class="diag-pass">All checks PASSED</span>\n';
+      }
+      content += '\n';
+      ['mixed', 'perimeter', 'defend', 'rfi', 'threebet'].forEach(function(mode) {
+        var r = dr.results[mode];
+        content += '<span class="diag-section">' + mode.toUpperCase() + '</span>\n';
+        content += '  Strength p10/p50/p90: ' + r.p10 + '/' + r.p50 + '/' + r.p90 + ' (spread: ' + r.spread + ')\n';
+        content += '  Premium%: ' + r.premiumPct + ', Band hits%: ' + r.bandHitPct + '\n';
+        if (mode === 'threebet' || mode === 'defend') {
+          content += '  Hero SB/BB%: ' + r.sbBbPct + ', Villain CO/BTN%: ' + r.coBtnVillainPct + '\n';
+        }
+        content += '  Top hands: ' + r.topHands.join(', ') + '\n';
+      });
+    }
+
+    document.getElementById('debugContent').innerHTML = content;
   }
 
   function newScenario() {
@@ -1632,8 +2121,6 @@ body {
 
     document.getElementById('reflectionPanel').classList.add('hidden');
     document.getElementById('feedbackPanel').classList.add('hidden');
-    var btns = document.querySelectorAll('.action-btn');
-    for (var i = 0; i < btns.length; i++) btns[i].disabled = false;
 
     renderScenario();
     renderDebug();
@@ -1641,6 +2128,12 @@ body {
 
   function handleAction(action) {
     if (state.phase !== 'action') return;
+    if (state.validActions.indexOf(action) < 0) return;
+
+    var now = Date.now();
+    if (now - state.lastActionTime < DEBOUNCE_MS) return;
+    state.lastActionTime = now;
+
     state.userAction = action;
     state.phase = 'reflection';
     var btns = document.querySelectorAll('.action-btn');
@@ -1650,13 +2143,17 @@ body {
 
   function handleDiagnosis(diag) {
     if (state.phase !== 'reflection') return;
+
+    var now = Date.now();
+    if (now - state.lastActionTime < DEBOUNCE_MS) return;
+    state.lastActionTime = now;
+
     state.selfDiagnosis = diag;
     state.phase = 'feedback';
     document.getElementById('reflectionPanel').classList.add('hidden');
     document.getElementById('feedbackPanel').classList.remove('hidden');
     renderFeedback();
     renderDebug();
-    setTimeout(function() { if (state.phase === 'feedback') newScenario(); }, 1200);
   }
 
   function init() {
@@ -1666,7 +2163,9 @@ body {
     document.getElementById('actionButtons').addEventListener('click', function(e) {
       var target = e.target;
       while (target && !target.classList.contains('action-btn')) target = target.parentElement;
-      if (target && target.classList.contains('action-btn')) handleAction(target.getAttribute('data-action'));
+      if (target && target.classList.contains('action-btn') && !target.disabled) {
+        handleAction(target.getAttribute('data-action'));
+      }
     });
 
     document.getElementById('reflectionPanel').addEventListener('click', function(e) {
@@ -1680,20 +2179,24 @@ body {
     document.getElementById('debugToggle').addEventListener('change', renderDebug);
     document.getElementById('poolSelect').addEventListener('change', newScenario);
     document.getElementById('modeSelect').addEventListener('change', newScenario);
+    document.getElementById('diagBtn').addEventListener('click', runDiagnostics);
 
     document.addEventListener('keydown', function(e) {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
       var key = e.key.toUpperCase();
+
       if (state.phase === 'action') {
-        if (key === 'F') handleAction('FOLD');
-        else if (key === 'C') handleAction('CALL');
-        else if (key === 'O') handleAction('OPEN');
-        else if (key === 'B') handleAction('3BET');
+        if (key === 'F' && state.validActions.indexOf('FOLD') >= 0) handleAction('FOLD');
+        else if (key === 'C' && state.validActions.indexOf('CALL') >= 0) handleAction('CALL');
+        else if (key === 'O' && state.validActions.indexOf('OPEN') >= 0) handleAction('OPEN');
+        else if (key === 'B' && state.validActions.indexOf('3BET') >= 0) handleAction('3BET');
       } else if (state.phase === 'reflection') {
         if (key === 'R') handleDiagnosis('RANGE');
         else if (key === 'S') handleDiagnosis('SIZING');
         else if (key === 'H') handleDiagnosis('HANDEDNESS');
         else if (key === 'U') handleDiagnosis('NOTSURE');
+      } else if (state.phase === 'feedback') {
+        if (key === 'G') generateSimilarSpot();
       }
       if (key === 'N') newScenario();
     });
